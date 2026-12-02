@@ -94,3 +94,32 @@ table.rules tr.pass td { color: var(--pass); }
     z-index: 1000;
 }
 #blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 0.75rem; top: 0.5rem; }
+
+.toggles { margin: 4px 0; }
+
+/* 3D 點選資訊框（viewer.js 建立） */
+.pick-info {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    max-width: 380px;
+    padding: 10px 28px 10px 12px;
+    background: rgba(255, 255, 255, 0.95);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    font-size: 12px;
+    line-height: 1.5;
+}
+.pick-info .title { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
+.pick-info .line { color: var(--text); word-break: break-all; }
+.pick-info .close {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    padding: 0 6px;
+    border: none;
+    background: transparent;
+    font-size: 16px;
+    line-height: 1;
+}

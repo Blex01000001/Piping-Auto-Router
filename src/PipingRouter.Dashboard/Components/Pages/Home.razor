@@ -181,18 +181,57 @@
             </section>
         }
 
+        @if (_scene != null)
+        {
+            <section>
+                <h2>顯示</h2>
+                <div class="toggles">
+                    @foreach (var (group, name) in ViewGroups.Layers)
+                    {
+                        <label class="inline"><input type="checkbox" checked="@IsShown(group)" @onchange="e => Toggle(group, e)" /> @name</label>
+                    }
+                </div>
+                @if (_scene.Lines.Count > 0)
+                {
+                    <div class="toggles">
+                        <span class="note">佈線需求：</span>
+                        @for (int i = 0; i < _scene.Lines.Count; i++)
+                        {
+                            var group = ViewGroups.Line(_scene.Lines[i].Id);
+                            <label class="inline"><input type="checkbox" checked="@IsShown(group)" @onchange="e => Toggle(group, e)" />
+                                <span class="swatch" style="background:@Swatch(i)"></span>@_scene.Lines[i].Id</label>
+                        }
+                    </div>
+                }
+                @if (_scene.Pipes.Count > 0)
+                {
+                    <div class="toggles">
+                        <span class="note">人工管線：</span>
+                        @foreach (var pipe in _scene.Pipes)
+                        {
+                            var group = ViewGroups.Pipe(pipe.Id);
+                            <label class="inline"><input type="checkbox" checked="@IsShown(group)" @onchange="e => Toggle(group, e)" /> @pipe.Id</label>
+                        }
+                    </div>
+                }
+                <div class="buttons">
+                    <button @onclick="ShowAll" disabled="@(_hidden.Count == 0)">全部顯示</button>
+                </div>
+            </section>
+        }
+
         <section class="legend">
             <h2>圖例</h2>
             <p class="note">
                 灰色方塊／圓柱：障礙物 ｜ 綠框：維修區 ｜ 黃框：操作區 ｜ 綠球／紅球：起點／終點接口（箭頭為接口方向）｜
-                彩色管：佈線結果（半透明外殼為保溫）｜ 紫褐色管：人工管線 ｜ 紅／橘球：error／warning 違規位置 ｜ 黑色方塊：元件，紅環：手輪
+                彩色管：佈線結果（半透明外殼為保溫）｜ 紫褐色管：人工管線 ｜ 紅／橘球：error／warning 違規位置 ｜ 黑色方塊：元件，紅環：手輪，紅色半透明：手輪淨空區 ｜ 黑色虛線＋小黑球：接口原座標到吸附格子中心
             </p>
-            <p class="note">滑鼠左鍵旋轉、右鍵平移、滾輪縮放。</p>
+            <p class="note">滑鼠左鍵旋轉、右鍵平移、滾輪縮放；左鍵點一下物件可看 id、尺寸與座標。</p>
         </section>
     </aside>
 
     <main class="view">
-        <Viewer @ref="_viewer" Model="_view" />
+        <Viewer @ref="_viewer" Model="_view" Hidden="_hidden" />
     </main>
 </div>
 
@@ -216,6 +255,7 @@
     private string? _source;
     private ViewScene? _view;
 
+    private readonly HashSet<string> _hidden = new(StringComparer.Ordinal);
     private readonly List<string> _errors = new();
     private readonly List<string> _warnings = new();
     private bool _busy;
@@ -293,9 +333,20 @@
             : ViewBuilder.Build(_scene, _rules, _lineResults, _report?.Violations.ToList() ?? new List<RuleCheckResult>());
     }
 
+    private bool IsShown(string group) => !_hidden.Contains(group);
+
+    private void Toggle(string group, ChangeEventArgs e)
+    {
+        if (e.Value is true) _hidden.Remove(group);
+        else _hidden.Add(group);
+    }
+
+    private void ShowAll() => _hidden.Clear();
+
     private void OnSceneChanged(ChangeEventArgs e)
     {
         _sceneFile = e.Value?.ToString();
+        _hidden.Clear();
         _errors.Clear(); _warnings.Clear();
         LoadScene();
         Rebuild();
@@ -369,6 +420,7 @@
         var r = Service.OpenResult(_resultFile);
         Collect(r);
         if (r.Value is not { } opened) return;
+        if (!string.Equals(_sceneFile, opened.SceneFile, StringComparison.Ordinal)) _hidden.Clear();
         _sceneFile = opened.SceneFile;
         _scene = opened.Scene;
         _lineResults = opened.LineResults.ToArray();

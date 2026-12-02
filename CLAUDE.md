@@ -49,7 +49,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 | `tests/PipingRouter.Tests/ArchitectureTests.cs` | 相依方向檢查（Engine 無參考、Tests／Dashboard 只參考 Engine、sln 含三個專案） |
 | `src/PipingRouter.Dashboard/Services/DashboardService.cs` | Dashboard 與 Engine 之間的薄層：讀場景／設定、佈線（`RoutePlanner` 依場景順序 + 規則報告）、檢查人工管線、開啟 `samples/results` 結果檔 |
 | `src/PipingRouter.Dashboard/Services/DataCatalog.cs` | 資料夾位置（appsettings `DataRoot`，空字串時往上找 sln）與檔案清單 |
-| `src/PipingRouter.Dashboard/Services/ViewModel.cs`、`ViewBuilder.cs` | 傳給 3D 檢視器的資料（camelCase）與轉換 |
+| `src/PipingRouter.Dashboard/Services/ViewModel.cs`、`ViewBuilder.cs` | 傳給 3D 檢視器的資料（camelCase）、顯示群組（`ViewGroups`）、點選資訊文字的組成 |
 | `src/PipingRouter.Dashboard/Components/Pages/Home.razor` | 唯一的頁面：選檔、按鈕、結果表、規則報告表 |
 | `src/PipingRouter.Dashboard/Components/Viewer.razor`、`wwwroot/js/viewer.js` | 3D 檢視器（JS interop；繪圖全在 viewer.js） |
 | `src/PipingRouter.Dashboard/wwwroot/lib/three/` | Three.js r170（0.170.0，MIT）固定版本檔案，`App.razor` 的 import map 指向這裡 |
@@ -117,6 +117,10 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   「開啟既有結果」依檔名結尾判斷種類（`.route.json`／`.plan*.json`／`.rules.json`），場景取結果檔名第一個「.」之前 + `.json`。
   換場景或設定會清掉舊結果。3D 只標示違規（error 紅、warning 橘），點規則報告的一列會把視角中心移到該位置。
   Dashboard 不做任何判斷，所有數字都來自 Engine；耗時（Stopwatch）只在 Dashboard 顯示，不進 Engine 或 JSON。
+  3D 物件都帶 `Groups`（顯示開關：圖層 `layer:*`、佈線需求 `line:{id}`、人工管線 `pipe:{id}`，任一群組隱藏就隱藏）與 `Info`
+  （點選時顯示的文字，由 `ViewBuilder` 組好，JS 只負責顯示）。點選優先度：吸附誤差 ＞ 一般物件 ＞ 區域類（維修區、手輪淨空區）。
+  手輪淨空區的位置照 `RuleChecker.Handwheel` 的定義（圓柱沿 Z、以手輪中心為高度中點；方塊以手輪中心為中心）；
+  吸附誤差只畫成功的佈線結果（折線端點 = 格子中心，接口原座標來自 `RouteResult.Snap`）。換場景時顯示開關重設。
 
 ## 常見任務怎麼改
 常做的修改照這裡的步驟走，不用重新調查。每項格式：任務 → 改哪些檔案／函式 → 注意事項 → 怎麼驗證。做完一種新類型的修改，若之後可能重複，就補一條進來。
@@ -181,6 +185,9 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - `RoutePlanner.RouteOne` 的 `built.Grid.Clone()` — 看起來可以省掉 — 不 Clone 會把蓋章留在快取的基底格子上，污染之後的順序評估。
 - `PlanEvaluation.Results[i]` 對應 `scene.Lines[i]`，不是佈線順序 — 讀 `Order` 才知道佈線順序。
 - `ViewModel.cs` 的屬性名稱 — 看起來只是 C# 記錄 — JS interop 序列化成 camelCase，`viewer.js` 直接讀這些名稱；改名要兩邊一起改，否則 3D 靜默少畫東西。
+- `viewer.js` 吸附誤差的 `depthTest: false` 與 `line.raycast = () => {}` — 看起來奇怪 — 格子中心就是管端、會被管子包住，所以畫在最上層；
+  虛線從接口出發，若可點選會搶走接口的點選。
+- `ViewBuilder.AddComponent` 的手輪淨空區位置 — 看起來是重複 Engine 的公式 — 必須和 `RuleChecker.Handwheel` 一致，改其中一邊要同步改另一邊。
 - `App.razor` 的 import map — 看起來可以刪 — `OrbitControls.js` 以 `import ... from 'three'` 匯入，沒有 import map 會載入失敗。
 - `Home.razor` 的 `prerender: false` — 預先轉譯會讓頁面初始化跑兩次（讀檔兩次），且 JS 檢視器只能在互動模式建立。
 - `DataCatalog` 只接受清單裡出現過的檔名 — 看起來繞了一圈 — 防止下拉選單送來 `../` 之類的名稱讀到資料夾外的檔案。
