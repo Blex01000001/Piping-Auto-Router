@@ -34,8 +34,11 @@ public class AStarFailureTests
 
         var r = Cached("s09_enclosed_nopath");
         AssertFailure(r, "NoPathExists");
-        Assert.True(r.Failure!.Expanded > 100);
+        // 終點被封在格子層面不連通的空間裡：不跑 A*，直接判定（expanded = 0），closestCell 來自起點側的格子洪水填充
+        Assert.Equal(0, r.Failure!.Expanded);
+        Assert.Contains("不連通", r.Failure.Message);
         Assert.NotNull(r.Failure.ClosestCell);
+        Assert.False(grid.IsBlocked(r.Failure.ClosestCell!.Value));
         Assert.True(r.Failure.ClosestDistanceMm > 0);
         Assert.Equal(r.Failure.Expanded, r.Search.Expanded);
         Assert.Null(ReferenceOptimum(grid, line, Config, MinCells(Example, Config)));                // 參考解也認為無解

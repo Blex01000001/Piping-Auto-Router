@@ -85,7 +85,10 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   狀態數 = 格子 × 6 × N，超過 int 範圍回報 GridTooLarge。
   種子只影響「同一狀態有多個等成本前驅」時留哪一個（備選方案成本相同）。seed ≠ 0 時找到終點後繼續把 f = 最佳成本的狀態全部展開
   （最佳平台），讓等成本前驅都被比較；seed = 0 找到終點就停。終點格的狀態不往外展開。(格子,方向) 狀態無法禁止自交，
-  發生時以 RouteResult.Warnings 的 SelfOverlap 標示。找不到路徑回傳 NoPath 與 Failure.Code（StartBlocked／GoalBlocked／
+  發生時以 RouteResult.Warnings 的 SelfOverlap 標示。起點與終點在格子層面不連通（`DistanceField` 的起點格為 -1）時不跑 A*，
+  直接回傳 NoPathExists（expanded = 0；closestCell = 從起點對自由格洪水填充、到終點曼哈頓最近的格子，`ClosestReachable`，
+  忽略方向與最小直管，所以可能比 A* 實際走得到的更近）；其餘無解（方向、最小直管造成的）仍由 A* 展開整個可達區判定。
+  找不到路徑回傳 NoPath 與 Failure.Code（StartBlocked／GoalBlocked／
   StartOutOfBounds／GoalOutOfBounds／NoPathExists／SearchLimitExceeded／NotSupported／InvalidInput／GridTooLarge…）。
 - 失敗診斷（RoutingConfig.DiagnoseOnFailure）：NoPathExists／StartBlocked／GoalBlocked 時，把條件各自單獨放寬、重跑一次搜尋，
   結果放在 RouteFailure.Diagnosis：MinStraight（最小直管 = 0）、ArrivalDirection（不要求抵達方向，AStarRouter 內以同一個格子重跑）、
@@ -184,6 +187,8 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - `AStarRouter.RouteCore` 的「禁止 180 度回頭」與彈出時再檢查抵達方向 — 變異檢查顯示拿掉不影響結果（等價變異）— 是防禦性寫法，不要刪。
 - `AStarRouter.RouteCore` 的 `if (seed == 0) break;` 與「終點格 continue」— 看起來可以直接 break — seed ≠ 0 要繼續展開最佳平台；
   終點格不往外展開才不會產生穿過終點的路徑。拿掉會讓 `SeedAndAlternativesTests` 失敗（變異檢查確認過）。
+- `AStarRouter.RouteCore` 的「不連通直接判定」仍回傳 `NoPathExists`（不是新代碼）— 使用者決定：`RouteDiagnosis.Summarize`、Dashboard 與文件都依賴這個代碼；
+  只有格子數 ≤ 1600 萬（有距離場）時才會走這條路，否則照舊展開。
 - `MinRemainingBends` 的 `- 1` 與規則 (3)（抵達方向的反向）— 改大一點就不可採納（`AStarOracleTests` 會抓到），改小只是變慢；
   45 度方向集合必須重新推導，目前以 `ReferenceEquals(dset, DirectionSet.Axis6)` 擋住。
 - `RouteConstraints.MinStraightCells`、`Voxelizer.Dim` 的 `- 1e-9` — 看起來像魔術數字 — 擋浮點誤差，拿掉會讓 0.3／0.1 變成 4 格。

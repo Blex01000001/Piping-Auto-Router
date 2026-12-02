@@ -63,7 +63,7 @@ public class AStarDiagnosisTests
         {
             Assert.False(o.Succeeds);
             Assert.Equal("NoPathExists", o.FailureCode);
-            Assert.True(o.Expanded > 0);
+            Assert.Equal(0, o.Expanded);      // 每次重跑在格子層面都不連通，直接判定，不必展開
         });
         Assert.Contains("幾何上被阻隔", r.Failure.Diagnosis.Summary);
     }
@@ -288,13 +288,15 @@ public class AStarDiagnosisTests
     [Fact]
     public void SearchLimitInsideADiagnosisRun_IsMarkedInconclusive()
     {
-        // 上限剛好等於主搜尋窮盡失敗所需的展開數 E。放寬淨距後可達區域變大（需要 > E 個展開才窮盡）→ 診斷中的該次重跑達到上限
-        var s = LoadScene("s12_gap_too_narrow");
-        long e = Route(s, 0, Config with { DiagnoseOnFailure = false }).Failure!.Expanded;
+        // s12b：主搜尋在格子層面不連通，直接判定無解（不受上限影響，expanded = 0）；
+        // 放寬淨距後格子連通、需要真的搜尋（正常約 50 個以上展開），上限 10 → 該次重跑達到上限
+        var s = LoadScene("s12b_gap_grid_conservative");
+        const long e = 10;
         var tight = Config with { Search = Config.Search with { MaxExpandedNodes = e } };
 
         var r = Route(s, 0, tight);
-        Assert.Equal("NoPathExists", r.Failure!.Code);                  // 主搜尋剛好在上限內窮盡
+        Assert.Equal("NoPathExists", r.Failure!.Code);
+        Assert.Equal(0, r.Failure.Expanded);
         var clearance = Find(r, "Clearance");
         Assert.False(clearance.Succeeds);
         Assert.Equal("SearchLimitExceeded", clearance.FailureCode);     // 無法判定，不是「無解」

@@ -1,5 +1,6 @@
 using PipingRouter.Engine.Geometry;
 using PipingRouter.Engine.Routing;
+using PipingRouter.Engine.Scene;
 using Xunit;
 using static PipingRouter.Tests.Rules.RuleTestKit;
 using static PipingRouter.Tests.Routing.RouteTestKit;
@@ -101,6 +102,37 @@ public class AStarHeuristicTests
         var dist = AStarRouter.DistanceField(g, DirectionSet.Axis6, new CellIndex(6, 0, 0));
         Assert.Equal(-1, dist[g.LinearIndex(new CellIndex(0, 0, 0))]);
         Assert.Equal(1, dist[g.LinearIndex(new CellIndex(5, 0, 0))]);
+    }
+
+    private static LineRequest WallLine() => new("L", 100, 0,
+        new PortSpec(V(50, 50, 50), AxisDirection.PosX),       // 格子 (0,0,0)，往 +X 出發
+        new PortSpec(V(650, 50, 50), AxisDirection.NegX),      // 格子 (6,0,0)，從 −X 側沿 +X 抵達
+        Array.Empty<string>());
+
+    [Fact]
+    public void Disconnected_FailsImmediately_WithFloodFillClosestCell()
+    {
+        var g = WallGrid(closeGap: true);
+        var r = new AStarRouter().Route(g, WallLine(), Config with { DiagnoseOnFailure = false });
+
+        Assert.Equal("NoPathExists", r.Failure!.Code);
+        Assert.Equal(0, r.Failure.Expanded);
+        Assert.Equal(0, r.Search.Expanded);
+        // 起點側是 x = 0..2、y = 0..4 共 15 格；到終點 (6,0,0) 曼哈頓最小的是 (2,0,0)：4 格 = 400 mm
+        Assert.Equal(new CellIndex(2, 0, 0), r.Failure.ClosestCell);
+        Assert.Equal(400, r.Failure.ClosestDistanceMm!.Value, 9);
+        Assert.Contains("可達 15 格", r.Failure.Message);
+        Assert.Null(ReferenceOptimum(g, WallLine(), Config));
+    }
+
+    [Fact]
+    public void Connected_ThroughTheGap_StillRoutesOptimally()
+    {
+        var g = WallGrid(closeGap: false);
+        var r = new AStarRouter().Route(g, WallLine(), Config);
+        Assert.True(r.Success);
+        Assert.Equal(ReferenceOptimum(g, WallLine(), Config), r.Metrics!.Cost.Total);
+        Assert.Equal(1400, r.Metrics.LengthMm, 9);     // 繞過缺口：14 步 × 100 mm
     }
 
     /// <summary>效能回歸：BFS 距離場 + 彎頭下界之前，s03 展開 856,983、s14 展開 1,900,166 個狀態（範例設定）。成本必須不變。</summary>

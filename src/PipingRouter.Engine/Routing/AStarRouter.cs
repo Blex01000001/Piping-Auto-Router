@@ -110,6 +110,19 @@ public sealed class AStarRouter : IRouter
         // 彎頭下界只對 Axis6（每個彎頭 BendClass = 1）證明過；其他方向集合先不用（日後 45 度要重新推導）。
         bool useBendBound = ReferenceEquals(dset, DirectionSet.Axis6);
         int[]? dist = grid.CellCount <= MaxStatesForArrays ? DistanceField(grid, dset, goalCell) : null;
+
+        // 起點與終點在格子層面就不連通（忽略方向與最小直管都到不了）：不必展開整個可達區，直接判定無解。
+        // 失敗代碼仍是 NoPathExists（診斷與結論照舊）；expanded = 0；closestCell 改用起點側格子洪水填充（見 ClosestReachable）。
+        if (dist != null && dist[grid.LinearIndex(startCell)] < 0)
+        {
+            var (near, reachable) = ClosestReachable(grid, dset, startCell, goalCell);
+            var disconnected = Fail("NoPathExists",
+                $"起點與終點在格子上不連通（起點側可達 {reachable} 格，忽略方向與最小直管），沒有通往終點的路徑；最接近終點的格子為 {near}。",
+                snap, 0, near, ManhattanMm(near, goalCell, grid));
+            if (allowDiagnosis && config.DiagnoseOnFailure)
+                disconnected = disconnected with { Failure = disconnected.Failure! with { Diagnosis = Diagnose(grid, line, config, constraints, minRun) } };
+            return disconnected;
+        }
         long H(int x, int y, int z, int dir)
         {
             int cells = dist?[x + grid.Nx * (y + grid.Ny * z)] ?? -1;
@@ -310,6 +323,40 @@ public sealed class AStarRouter : IRouter
             }
         }
         return dist;
+    }
+
+    /// <summary>
+    /// 從起點格對自由格做洪水填充（只看格子，忽略方向、最小直管與「第一步沿接口方向」），
+    /// 回傳到終點曼哈頓距離最小的格子（平手取填充順序中的第一個，順序固定所以結果確定）與可達格數。
+    /// 只在起點與終點不連通時使用，作為失敗結果的 closestCell。
+    /// </summary>
+    internal static (CellIndex Closest, int Reachable) ClosestReachable(VoxelGrid grid, DirectionSet dset, CellIndex start, CellIndex goal)
+    {
+        var seen = new bool[grid.CellCount];
+        var queue = new Queue<int>();
+        int s0 = grid.LinearIndex(start);
+        seen[s0] = true;
+        queue.Enqueue(s0);
+        var best = start;
+        int bestMan = int.MaxValue, count = 0;
+        while (queue.Count > 0)
+        {
+            int li = queue.Dequeue();
+            count++;
+            int x = li % grid.Nx, y = li / grid.Nx % grid.Ny, z = li / (grid.Nx * grid.Ny);
+            int man = Math.Abs(x - goal.X) + Math.Abs(y - goal.Y) + Math.Abs(z - goal.Z);
+            if (man < bestMan) { bestMan = man; best = new CellIndex(x, y, z); }
+            for (int k = 0; k < dset.Count; k++)
+            {
+                var n = new CellIndex(x + dset.StepX(k), y + dset.StepY(k), z + dset.StepZ(k));
+                if (grid.IsBlocked(n)) continue;
+                int nl = grid.LinearIndex(n);
+                if (seen[nl]) continue;
+                seen[nl] = true;
+                queue.Enqueue(nl);
+            }
+        }
+        return (best, count);
     }
 
     /// <summary>
