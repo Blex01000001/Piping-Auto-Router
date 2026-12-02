@@ -3,7 +3,7 @@ using Xunit;
 
 namespace PipingRouter.Tests;
 
-/// <summary>守住相依方向：Engine 不可依賴 UI／Windows／其他專案；Tests 只參考 Engine。</summary>
+/// <summary>守住相依方向：Engine 不可依賴 UI／Windows／其他專案；Tests 只參考 Engine；Dashboard 只參考 Engine。</summary>
 public class ArchitectureTests
 {
     private static XDocument LoadCsproj(params string[] relative) =>
@@ -58,11 +58,23 @@ public class ArchitectureTests
     }
 
     [Fact]
-    public void Solution_DoesNotYetContainDashboard()
+    public void Solution_ContainsEngineTestsAndDashboard()
     {
         var sln = File.ReadAllText(RepoPaths.Combine("PipingAutoRouter.sln"));
         Assert.Contains("PipingRouter.Engine", sln);
         Assert.Contains("PipingRouter.Tests", sln);
-        Assert.DoesNotContain("PipingRouter.Dashboard", sln);
+        Assert.Contains("PipingRouter.Dashboard", sln);
+    }
+
+    /// <summary>Dashboard 只參考 Engine，不加 NuGet 套件（新增套件要先和使用者討論）。</summary>
+    [Fact]
+    public void Dashboard_ReferencesOnlyEngine_AndNoPackages()
+    {
+        var doc = LoadCsproj("src", "PipingRouter.Dashboard", "PipingRouter.Dashboard.csproj");
+        var refs = doc.Descendants("ProjectReference")
+            .Select(e => Path.GetFileNameWithoutExtension(e.Attribute("Include")!.Value.Replace('\\', '/')))
+            .ToList();
+        Assert.Equal(new[] { "PipingRouter.Engine" }, refs);
+        Assert.Empty(doc.Descendants("PackageReference"));
     }
 }

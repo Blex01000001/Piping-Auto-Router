@@ -18,11 +18,11 @@
 
 ## 專案結構與相依方向
 - `src/PipingRouter.Engine`   幾何、規則、佈線（Geometry/ Scene/ Rules/ Routing/ Io/）
-- `src/PipingRouter.Dashboard` Blazor Web App（Interactive Server）——**第二階段才建立**
+- `src/PipingRouter.Dashboard` Blazor Web App（Interactive Server）＋ Three.js 3D 檢視器，只參考 Engine、沒有 NuGet 套件
 - `tests/PipingRouter.Tests`  xUnit，只參考 Engine
 
 相依：Dashboard → Engine，Tests → Engine。禁止反向，禁止 Engine 參考其他專案。
-ArchitectureTests 會檢查這些約束。
+ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒有 PackageReference」）。
 
 ## 檔案地圖（先看這裡決定要讀哪個檔案）
 依任務從這張表找到要讀的檔案，只讀相關檔案，不要整個 repo 掃過。表上沒有的檔案通常不需要動；新增或搬移檔案時同步更新這張表。
@@ -46,7 +46,13 @@ ArchitectureTests 會檢查這些約束。
 | `src/PipingRouter.Engine/Io/` | 所有 JSON 讀寫：`JsonObj`（讀，帶路徑收集錯誤）、`JsonOut`（寫，確定的格式）、各模型的 `*Json.cs` |
 | `tests/PipingRouter.Tests/Rules/RuleTestKit.cs`、`Routing/RouteTestKit.cs` | 測試共用工具：範例設定、場景建構、`AssertValid`、參考 Dijkstra（`ReferenceOptimum`） |
 | `tests/PipingRouter.Tests/Routing/GoldenFiles.cs` | golden 比對與 `UPDATE_GOLDEN=1` 重新產生 |
-| `tests/PipingRouter.Tests/ArchitectureTests.cs` | 相依方向與「sln 還沒有 Dashboard」的檢查 |
+| `tests/PipingRouter.Tests/ArchitectureTests.cs` | 相依方向檢查（Engine 無參考、Tests／Dashboard 只參考 Engine、sln 含三個專案） |
+| `src/PipingRouter.Dashboard/Services/DashboardService.cs` | Dashboard 與 Engine 之間的薄層：讀場景／設定、佈線（`RoutePlanner` 依場景順序 + 規則報告）、檢查人工管線、開啟 `samples/results` 結果檔 |
+| `src/PipingRouter.Dashboard/Services/DataCatalog.cs` | 資料夾位置（appsettings `DataRoot`，空字串時往上找 sln）與檔案清單 |
+| `src/PipingRouter.Dashboard/Services/ViewModel.cs`、`ViewBuilder.cs` | 傳給 3D 檢視器的資料（camelCase）與轉換 |
+| `src/PipingRouter.Dashboard/Components/Pages/Home.razor` | 唯一的頁面：選檔、按鈕、結果表、規則報告表 |
+| `src/PipingRouter.Dashboard/Components/Viewer.razor`、`wwwroot/js/viewer.js` | 3D 檢視器（JS interop；繪圖全在 viewer.js） |
+| `src/PipingRouter.Dashboard/wwwroot/lib/three/` | Three.js r170（0.170.0，MIT）固定版本檔案，`App.razor` 的 import map 指向這裡 |
 
 ## 約定
 - 單位 mm，Z 向上，地面 Z = floorZ。管徑一律指外徑；淨距從保溫外表面算起。
@@ -106,6 +112,11 @@ ArchitectureTests 會檢查這些約束。
 - 搜尋狀態編碼（Routing/StateLayout）：(格子, 方向, run, 元件序列索引 comp)；第一階段 comp 恆為 0、ComponentCount = 1。
   方向表（Routing/DirectionSet）：目前只有 Axis6；45 度日後新增方向集合並擴充 BendClass 即可，搜尋主體不用改。
 - 形狀重疊（Geometry/ShapeOverlap）的語意：兩形狀各內縮 eps 後做閉集合相交，貼合不算重疊。
+- Dashboard（src/PipingRouter.Dashboard）：只有一個頁面（`/`，InteractiveServer、不預先轉譯）。「佈線」= `RoutePlanner` 依場景順序
+  （`GivenOrderStrategy`）＋ `AttachRuleReport`，在 `Task.Run` 裡執行；「檢查人工管線」= `RuleChecker.Check(scene, rules)`；
+  「開啟既有結果」依檔名結尾判斷種類（`.route.json`／`.plan*.json`／`.rules.json`），場景取結果檔名第一個「.」之前 + `.json`。
+  換場景或設定會清掉舊結果。3D 只標示違規（error 紅、warning 橘），點規則報告的一列會把視角中心移到該位置。
+  Dashboard 不做任何判斷，所有數字都來自 Engine；耗時（Stopwatch）只在 Dashboard 顯示，不進 Engine 或 JSON。
 
 ## 常見任務怎麼改
 常做的修改照這裡的步驟走，不用重新調查。每項格式：任務 → 改哪些檔案／函式 → 注意事項 → 怎麼驗證。做完一種新類型的修改，若之後可能重複，就補一條進來。
@@ -117,6 +128,7 @@ ArchitectureTests 會檢查這些約束。
 - **改輸出 JSON 格式** → 先問使用者；`Io/*Json.cs` 的 `ToObj`／`Read`（兩邊一起改）→ 新欄位用選填、`schemaVersion` 不變以相容舊檔；欄位順序固定 → 補來回一致與舊檔可讀的測試，重產 golden（`samples/results/` 也是 Dashboard 的範例輸入）。
 - **新增失敗診斷的放寬項** → 同一格子可做的放在 `AStarRouter.Diagnose`；要重新體素化的放在 `LineRouter.Route` 的診斷區塊 → 名稱要能讓 `RouteDiagnosis.Summarize` 組出句子；本來就已放寬的條件不要列 → 更新 `AStarDiagnosisTests` 的 `Ids(...)` 期望值與本檔的診斷說明。
 - **新增順序策略** → 實作 `IRouteOrderStrategy.Choose`（新檔放 `Routing/`） → 隨機性只能來自種子；不要修改 `RoutePlanner` 或 `IRouter` → 仿照 `RoutePlannerTests` 的自訂策略測試，並與 `ExhaustiveOrderStrategy` 比較 Score。
+- **改 Dashboard 畫面** → 頁面 `Components/Pages/Home.razor`；3D 要多畫東西時：`Services/ViewModel.cs` 加欄位 → `ViewBuilder.Build` 填值 → `wwwroot/js/viewer.js` 的 `setScene` 繪製（欄位名 camelCase 要一致）→ 判斷邏輯一律放 Engine，Dashboard 只轉換與顯示 → `dotnet build`，再啟動（`dotnet run --project src/PipingRouter.Dashboard --urls http://localhost:5239`）用 Playwright（`--use-gl=swiftshader`）操作 s15、s16、開啟結果檔並截圖檢查、確認瀏覽器主控台沒有錯誤。
 - **重產 golden／範例輸出** → `UPDATE_GOLDEN=1 dotnet test --filter Golden_` → golden 是被測程式自己產生的，**一定要人工檢查內容**（數值與手算一致、diff 只有預期的變化）再提交 → 不帶旗標再跑一次 `dotnet test`。
 
 ## 架構決策（不要改回去）
@@ -136,6 +148,8 @@ ArchitectureTests 會檢查這些約束。
 - JSON 由 `JsonObj`／`JsonOut` 手寫讀寫，不用 `JsonSerializer` 序列化模型 — 錯誤要帶路徑一次回報、輸出要逐位元確定 — 不要改成反射式序列化。
 - golden 檔放在 `samples/results/`，同時是 Dashboard 的範例輸入 — 避免兩份幾乎一樣的檔案各自漂移 — 不要另外再建一個 golden 資料夾。
 - 規則報告 JSON 的數值四捨五入到 1e-6 mm — 報告給人看，不讓 1e-12 的數值雜訊進檔案 — 不要在 `RuleChecker` 本身做四捨五入（判斷要用原值）。
+- Three.js 以固定版本檔案放在 `wwwroot/lib/three/`、用 import map 載入 — 使用者決定：不引入 npm／LibMan 等建置工具、離線可用 — 不要改成 CDN 或 npm；升級時整批替換檔案並更新本檔版本號。
+- Dashboard 第一版不寫自動化測試，改用建置 + Playwright 截圖人工檢查 — 使用者決定（Tests 只參考 Engine、不加 bUnit）— 要加測試先討論另開測試專案。
 - 搜尋狀態一律經 `StateLayout` 編碼、方向一律經 `DirectionSet` — 元件序列與 45 度只需擴充這兩處 — 不要在 `AStarRouter` 寫死方向數或狀態公式。
 - 測試的參考解（`ReferenceOptimum`）照規格獨立實作 — 才能抓到 A* 的錯 — 不要讓它呼叫 `AStarRouter` 的程式碼。
 
@@ -166,6 +180,10 @@ ArchitectureTests 會檢查這些約束。
 - `DeterminismTests`、`RouteAndCheckTests`、`SeedAndAlternativesTests` 依檔名前綴排除 `s09`／`s15`、`s14` 改用 200 mm 格子 — 是為了控制測試時間 — 新增很重的場景時照同樣方式處理。
 - `RoutePlanner.RouteOne` 的 `built.Grid.Clone()` — 看起來可以省掉 — 不 Clone 會把蓋章留在快取的基底格子上，污染之後的順序評估。
 - `PlanEvaluation.Results[i]` 對應 `scene.Lines[i]`，不是佈線順序 — 讀 `Order` 才知道佈線順序。
+- `ViewModel.cs` 的屬性名稱 — 看起來只是 C# 記錄 — JS interop 序列化成 camelCase，`viewer.js` 直接讀這些名稱；改名要兩邊一起改，否則 3D 靜默少畫東西。
+- `App.razor` 的 import map — 看起來可以刪 — `OrbitControls.js` 以 `import ... from 'three'` 匯入，沒有 import map 會載入失敗。
+- `Home.razor` 的 `prerender: false` — 預先轉譯會讓頁面初始化跑兩次（讀檔兩次），且 JS 檢視器只能在互動模式建立。
+- `DataCatalog` 只接受清單裡出現過的檔名 — 看起來繞了一圈 — 防止下拉選單送來 `../` 之類的名稱讀到資料夾外的檔案。
 - `EngineAssembly.cs` 的 `InternalsVisibleTo("PipingRouter.Tests")` — 測試直接測 internal 的 `StateLayout` — 不要刪；它只是組件屬性，不違反「Engine 沒有專案參考」。
 
 ## 驗證（改完必跑，通過才算完成）
@@ -175,12 +193,14 @@ ArchitectureTests 會檢查這些約束。
 
 ## 環境備註
 雲端容器需先 `apt-get update && apt-get install -y dotnet-sdk-8.0`（容器回收後要重裝）。
+啟動 Dashboard：`dotnet run --project src/PipingRouter.Dashboard`（launchSettings 的 http 設定，http://localhost:5239）；
+Visual Studio 把 `PipingRouter.Dashboard` 設為啟動專案後按 ▶。Engine 是類別庫，不能直接啟動。
 
 ## 範圍
-第一階段（Engine + Tests）已完成：幾何、場景／設定 JSON、精確規則檢查、保守式體素化、單條管線軸向 A*
+第一階段（Engine + Tests）已完成；第二階段已完成 Dashboard 第一版（選檔、佈線、結果與規則報告、3D 檢視）。第一階段內容：幾何、場景／設定 JSON、精確規則檢查、保守式體素化、單條管線軸向 A*
 （彎頭成本、最小直管長度、失敗診斷、確定性與種子）、結果／規則報告／整體計畫 JSON、多條管線順序評估介面。
 後續階段（架構已預留位置，尚未實作）：元件序列（逆止閥 → 手閥 → 流量計…，StateLayout 的 comp 維度）、
-Dashboard 與 3D 檢視器（Three.js）、MCTS／遺傳演算法／模擬退火的順序策略、45 度彎頭（DirectionSet）。
+Dashboard 的後續功能（見 TODO）、MCTS／遺傳演算法／模擬退火的順序策略、45 度彎頭（DirectionSet）。
 具體的待辦與已知問題見 `docs/TODO.md`。
 
 ## 使用者的工作習慣

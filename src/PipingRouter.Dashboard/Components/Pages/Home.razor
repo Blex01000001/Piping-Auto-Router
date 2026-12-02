@@ -1,0 +1,412 @@
+@page "/"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using System.Diagnostics
+@using System.Globalization
+@using PipingRouter.Engine
+@using PipingRouter.Engine.Routing
+@using PipingRouter.Engine.Rules
+@using PipingRouter.Engine.Scene
+@inject DashboardService Service
+
+<PageTitle>Piping Auto Router</PageTitle>
+
+<div class="app">
+    <aside class="panel">
+        <header>
+            <h1>Piping Auto Router</h1>
+            <p class="note">研究與初稿輔助；資料皆為自編假資料，規則數值僅為範例。</p>
+        </header>
+
+        @if (!Service.Catalog.HasScenes)
+        {
+            <div class="msg error">
+                找不到場景資料夾：@Service.Catalog.ScenesDir<br />
+                請在 appsettings.json 設定 DataRoot（repo 根目錄）。
+            </div>
+        }
+
+        <section>
+            <h2>輸入</h2>
+            <label>場景
+                <select value="@_sceneFile" @onchange="OnSceneChanged" disabled="@_busy">
+                    @foreach (var f in _sceneFiles) { <option value="@f">@f</option> }
+                </select>
+            </label>
+            <label>規則設定
+                <select value="@_rulesFile" @onchange="OnRulesChanged" disabled="@_busy">
+                    @foreach (var f in _rulesFiles) { <option value="@f">@f</option> }
+                </select>
+            </label>
+            <label>佈線設定
+                <select value="@_routingFile" @onchange="OnRoutingChanged" disabled="@_busy">
+                    @foreach (var f in _routingFiles) { <option value="@f">@f</option> }
+                </select>
+            </label>
+            @if (_scene != null)
+            {
+                <p class="info">
+                    @_scene.Name ｜ 管線需求 @_scene.Lines.Count ｜ 人工管線 @_scene.Pipes.Count ｜
+                    障礙物 @_scene.Obstacles.Count ｜ 維修／操作區 @_scene.ServiceZones.Count
+                    @if (!_scene.IsSynthetic) { <span class="badge warn">isSynthetic = false</span> }
+                </p>
+            }
+            @if (_rules != null || _routing != null)
+            {
+                <p class="info">
+                    @if (_rules != null) { <span>規則：@_rules.Profile</span> }
+                    @if (_routing != null) { <span> ｜ 格子 @Num(_routing.VoxelSizeMm) mm ｜ 種子 @_routing.Search.Seed</span> }
+                </p>
+            }
+            <div class="buttons">
+                <button class="primary" @onclick="RunPlan" disabled="@(_busy || !CanRoute)">佈線</button>
+                <button @onclick="CheckManual" disabled="@(_busy || _scene == null || _rules == null || _scene.Pipes.Count == 0)">檢查人工管線</button>
+                <button @onclick="ClearResults" disabled="@_busy">清除結果</button>
+                <button @onclick="ResetView">重設視角</button>
+            </div>
+            @if (_busy) { <p class="busy">計算中…</p> }
+        </section>
+
+        <section>
+            <h2>開啟既有結果</h2>
+            <label>samples/results
+                <select value="@_resultFile" @onchange="e => _resultFile = e.Value?.ToString()" disabled="@_busy">
+                    @foreach (var f in _resultFiles) { <option value="@f">@f</option> }
+                </select>
+            </label>
+            <div class="buttons">
+                <button @onclick="OpenResult" disabled="@(_busy || string.IsNullOrEmpty(_resultFile))">開啟</button>
+            </div>
+        </section>
+
+        @foreach (var m in _errors) { <div class="msg error">@m</div> }
+        @foreach (var m in _warnings) { <div class="msg warn">@m</div> }
+
+        @if (_source != null)
+        {
+            <section>
+                <h2>佈線結果</h2>
+                <p class="info">@_source</p>
+                @if (_plan != null)
+                {
+                    <p class="info">
+                        佈線順序：@string.Join(" → ", _plan.Order.Select(i => _scene!.Lines[i].Id))<br />
+                        失敗 @_plan.FailedCount 條 ｜ 成本 @Cost(_plan.RouteCost) ｜ 失敗懲罰 @Cost(_plan.PenaltyCost) ｜ Score @Cost(_plan.Score)
+                    </p>
+                }
+                @if (_scene != null && _lineResults.Any(r => r != null))
+                {
+                    <table>
+                        <thead><tr><th>管線</th><th>狀態</th><th>長度 m</th><th>彎頭</th><th>成本</th><th>展開</th></tr></thead>
+                        <tbody>
+                            @for (int i = 0; i < _scene.Lines.Count; i++)
+                            {
+                                var line = _scene.Lines[i];
+                                var r = _lineResults[i];
+                                if (r == null) continue;
+                                <tr class="@(r.Success ? "" : "fail")">
+                                    <td><span class="swatch" style="background:@Swatch(i)"></span>@line.Id</td>
+                                    @if (r.Success && r.Metrics != null)
+                                    {
+                                        <td>成功</td>
+                                        <td>@Num(r.Metrics.LengthMm / 1000)</td>
+                                        <td>@r.Metrics.BendCount</td>
+                                        <td>@Cost(r.Metrics.Cost.Total)</td>
+                                    }
+                                    else
+                                    {
+                                        <td colspan="4">@r.Failure?.Code</td>
+                                    }
+                                    <td>@r.Search.Expanded.ToString("N0", CultureInfo.InvariantCulture)</td>
+                                </tr>
+                                @if (!r.Success && r.Failure != null)
+                                {
+                                    <tr class="detail"><td colspan="6">
+                                        @r.Failure.Message
+                                        @if (r.Failure.Diagnosis is { } diag)
+                                        {
+                                            <div class="diag">
+                                                <strong>診斷：</strong>@diag.Summary
+                                                <ul>
+                                                    @foreach (var o in diag.Relaxations)
+                                                    {
+                                                        <li>放寬「@o.Name」：@(o.Succeeds ? $"有解（彎頭 {o.BendCount}、長度 {Num((o.LengthMm ?? 0) / 1000)} m）" : $"仍無解（{o.FailureCode}）")</li>
+                                                    }
+                                                </ul>
+                                            </div>
+                                        }
+                                    </td></tr>
+                                }
+                                @foreach (var w in r.Warnings)
+                                {
+                                    <tr class="detail"><td colspan="6"><span class="badge warn">@w.Code</span> @w.Message</td></tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                }
+            </section>
+        }
+
+        @if (_report != null)
+        {
+            <section>
+                <h2>@_reportTitle</h2>
+                <p class="info">
+                    <span class="badge error">error @_report.ErrorCount</span>
+                    <span class="badge warn">warning @_report.WarningCount</span>
+                    <span>檢查 @_report.Results.Count 筆（含各規則最緊的通過紀錄）</span>
+                </p>
+                <div class="filters">
+                    <label class="inline"><input type="checkbox" @bind="_showErrors" /> error</label>
+                    <label class="inline"><input type="checkbox" @bind="_showWarnings" /> warning</label>
+                    <label class="inline"><input type="checkbox" @bind="_showPassed" /> 通過紀錄</label>
+                </div>
+                <table class="rules">
+                    <thead><tr><th></th><th>規則</th><th>物件</th><th>量測</th><th>限值</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in VisibleRules())
+                        {
+                            <tr class="clickable @(r.IsViolation ? (r.Severity == Severity.Error ? "error" : "warn") : "pass")"
+                                title="@r.Message" @onclick="() => Focus(r)">
+                                <td>@(r.IsViolation ? (r.Severity == Severity.Error ? "✖" : "▲") : "✓")</td>
+                                <td>@r.RuleId</td>
+                                <td>@string.Join(", ", r.ObjectIds)</td>
+                                <td>@(r.Measured is { } mv ? $"{Num(mv)} {r.Unit}" : "")</td>
+                                <td>@Limit(r)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <p class="note">點選一列可在 3D 中定位；滑鼠停留可看完整訊息。</p>
+            </section>
+        }
+
+        <section class="legend">
+            <h2>圖例</h2>
+            <p class="note">
+                灰色方塊／圓柱：障礙物 ｜ 綠框：維修區 ｜ 黃框：操作區 ｜ 綠球／紅球：起點／終點接口（箭頭為接口方向）｜
+                彩色管：佈線結果（半透明外殼為保溫）｜ 紫褐色管：人工管線 ｜ 紅／橘球：error／warning 違規位置 ｜ 黑色方塊：元件，紅環：手輪
+            </p>
+            <p class="note">滑鼠左鍵旋轉、右鍵平移、滾輪縮放。</p>
+        </section>
+    </aside>
+
+    <main class="view">
+        <Viewer @ref="_viewer" Model="_view" />
+    </main>
+</div>
+
+@code {
+    private static readonly string[] SwatchColors = { "#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf", "#8c564b", "#e377c2" };
+
+    private Viewer? _viewer;
+    private IReadOnlyList<string> _sceneFiles = Array.Empty<string>();
+    private IReadOnlyList<string> _rulesFiles = Array.Empty<string>();
+    private IReadOnlyList<string> _routingFiles = Array.Empty<string>();
+    private IReadOnlyList<string> _resultFiles = Array.Empty<string>();
+    private string? _sceneFile, _rulesFile, _routingFile, _resultFile;
+
+    private SceneModel? _scene;
+    private RuleConfig? _rules;
+    private RoutingConfig? _routing;
+    private RouteResult?[] _lineResults = Array.Empty<RouteResult?>();
+    private PlanEvaluation? _plan;
+    private RuleReport? _report;
+    private string _reportTitle = "";
+    private string? _source;
+    private ViewScene? _view;
+
+    private readonly List<string> _errors = new();
+    private readonly List<string> _warnings = new();
+    private bool _busy;
+    private bool _showErrors = true, _showWarnings = true, _showPassed;
+
+    private bool CanRoute => _scene != null && _rules != null && _routing != null && _scene.Lines.Count > 0;
+
+    protected override void OnInitialized()
+    {
+        var catalog = Service.Catalog;
+        _sceneFiles = catalog.SceneFiles();
+        _rulesFiles = catalog.ConfigFiles("rules");
+        _routingFiles = catalog.ConfigFiles("routing");
+        _resultFiles = catalog.ResultFiles();
+        _rulesFile = Prefer(_rulesFiles, "rules.example.json");
+        _routingFile = Prefer(_routingFiles, "routing.example.json");
+        _sceneFile = _sceneFiles.FirstOrDefault();
+        _resultFile = _resultFiles.FirstOrDefault();
+
+        _errors.Clear(); _warnings.Clear();
+        LoadRules();
+        LoadRouting();
+        LoadScene();
+        Rebuild();
+    }
+
+    private static string? Prefer(IReadOnlyList<string> files, string name) =>
+        files.Contains(name, StringComparer.Ordinal) ? name : files.FirstOrDefault();
+
+    private void Collect<T>(Loaded<T> r) where T : class
+    {
+        _errors.AddRange(r.Errors);
+        _warnings.AddRange(r.Warnings);
+    }
+
+    private void LoadScene()
+    {
+        _scene = null;
+        if (_sceneFile == null) return;
+        var r = Service.LoadScene(_sceneFile);
+        Collect(r);
+        _scene = r.Value;
+        ResetResults();
+    }
+
+    private void LoadRules()
+    {
+        _rules = null;
+        if (_rulesFile == null) { _errors.Add("config 資料夾沒有規則設定檔（檔名含 rules）。"); return; }
+        var r = Service.LoadRules(_rulesFile);
+        Collect(r);
+        _rules = r.Value;
+    }
+
+    private void LoadRouting()
+    {
+        _routing = null;
+        if (_routingFile == null) { _errors.Add("config 資料夾沒有佈線設定檔（檔名含 routing）。"); return; }
+        var r = Service.LoadRouting(_routingFile);
+        Collect(r);
+        _routing = r.Value;
+    }
+
+    private void ResetResults()
+    {
+        _lineResults = new RouteResult?[_scene?.Lines.Count ?? 0];
+        _plan = null;
+        _report = null;
+        _source = null;
+    }
+
+    private void Rebuild()
+    {
+        _view = _scene == null ? null
+            : ViewBuilder.Build(_scene, _rules, _lineResults, _report?.Violations.ToList() ?? new List<RuleCheckResult>());
+    }
+
+    private void OnSceneChanged(ChangeEventArgs e)
+    {
+        _sceneFile = e.Value?.ToString();
+        _errors.Clear(); _warnings.Clear();
+        LoadScene();
+        Rebuild();
+    }
+
+    // 設定改變後舊結果已不代表目前設定，一併清除
+    private void OnRulesChanged(ChangeEventArgs e)
+    {
+        _rulesFile = e.Value?.ToString();
+        _errors.Clear(); _warnings.Clear();
+        LoadRules();
+        ResetResults();
+        Rebuild();
+    }
+
+    private void OnRoutingChanged(ChangeEventArgs e)
+    {
+        _routingFile = e.Value?.ToString();
+        _errors.Clear(); _warnings.Clear();
+        LoadRouting();
+        ResetResults();
+        Rebuild();
+    }
+
+    private async Task RunPlan()
+    {
+        if (_scene is not { } scene || _rules is not { } rules || _routing is not { } routing) return;
+        _busy = true;
+        _errors.Clear(); _warnings.Clear();
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            var plan = await Task.Run(() => DashboardService.RunPlan(scene, rules, routing));
+            sw.Stop();
+            _plan = plan;
+            _lineResults = plan.Results.ToArray();
+            _report = plan.RuleReport;
+            _reportTitle = "規則報告（佈線結果，含管對管）";
+            _source = $"依場景順序佈線，耗時 {sw.Elapsed.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture)} 秒（{_rulesFile}、{_routingFile}）";
+        }
+        catch (Exception ex)
+        {
+            _errors.Add($"佈線時發生例外：{ex.Message}");
+        }
+        finally
+        {
+            _busy = false;
+        }
+        Rebuild();
+    }
+
+    private void CheckManual()
+    {
+        if (_scene == null || _rules == null) return;
+        _errors.Clear(); _warnings.Clear();
+        _report = DashboardService.CheckManualPipes(_scene, _rules);
+        _reportTitle = "規則報告（人工管線）";
+        Rebuild();
+    }
+
+    private void ClearResults()
+    {
+        ResetResults();
+        Rebuild();
+    }
+
+    private void OpenResult()
+    {
+        if (string.IsNullOrEmpty(_resultFile)) return;
+        _errors.Clear(); _warnings.Clear();
+        var r = Service.OpenResult(_resultFile);
+        Collect(r);
+        if (r.Value is not { } opened) return;
+        _sceneFile = opened.SceneFile;
+        _scene = opened.Scene;
+        _lineResults = opened.LineResults.ToArray();
+        _plan = opened.Plan;
+        _report = opened.Report;
+        _reportTitle = opened.Kind == ResultFileKind.Rules ? "規則報告（人工管線，結果檔）" : "規則報告（結果檔）";
+        _source = opened.Kind == ResultFileKind.Rules ? null : $"結果檔 {_resultFile}";
+        Rebuild();
+    }
+
+    private async Task ResetView()
+    {
+        if (_viewer != null) await _viewer.ResetViewAsync();
+    }
+
+    private async Task Focus(RuleCheckResult r)
+    {
+        if (_viewer != null) await _viewer.FocusAsync(new[] { r.Location.X, r.Location.Y, r.Location.Z });
+    }
+
+    private IEnumerable<RuleCheckResult> VisibleRules() =>
+        _report == null ? Enumerable.Empty<RuleCheckResult>()
+            : _report.Results.Where(r => r.IsViolation
+                ? (r.Severity == Severity.Error ? _showErrors : _showWarnings)
+                : _showPassed);
+
+    private static string Num(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static string Cost(long units) => ((double)units / CostUnits.Scale).ToString("#,0.###", CultureInfo.InvariantCulture);
+
+    private static string Swatch(int i) => SwatchColors[i % SwatchColors.Length];
+
+    private static string Limit(RuleCheckResult r) => r.Limit switch
+    {
+        null => "",
+        { Min: { } min, Max: { } max } => $"{Num(min)} ~ {Num(max)}",
+        { Min: { } min } => $"≥ {Num(min)}",
+        { Max: { } max } => $"≤ {Num(max)}",
+        _ => "",
+    };
+}

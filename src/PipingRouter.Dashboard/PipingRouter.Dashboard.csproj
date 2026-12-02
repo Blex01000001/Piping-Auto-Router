@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Dashboard：Blazor Web App（Interactive Server）。只參考 Engine，不加任何 NuGet 套件。
+       Three.js 以固定版本放在 wwwroot/lib/three（MIT 授權），不使用 npm。 -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\PipingRouter.Engine\PipingRouter.Engine.csproj" />
+  </ItemGroup>
+
+</Project>
