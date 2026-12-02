@@ -43,7 +43,7 @@ public sealed record ServiceZone(string Id, ServiceZoneKind Kind, Aabb Box);
 /// </summary>
 public sealed record PortSpec(Vec3 Position, AxisDirection Direction);
 
-/// <summary>一條待佈的管線需求。ComponentSequence 為預留（第一階段須為空，佈線器會回報 NotSupported）。</summary>
+/// <summary>一條待佈的管線需求。ComponentSequence 為沿流向（起點 → 終點）依序放置的元件類型（規則設定元件型錄的鍵），可為空。</summary>
 public sealed record LineRequest(
     string Id,
     double OuterDiameterMm,

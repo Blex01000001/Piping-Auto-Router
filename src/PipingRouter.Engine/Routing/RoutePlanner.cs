@@ -35,7 +35,7 @@ public sealed class RoutePlanner
         _config = config;
         _router = router ?? new AStarRouter();
         _options = options;
-        _constraints = RouteConstraints.From(rules);
+        _constraints = RouteConstraints.From(rules, scene);
         _penaltyUnits = (long)Math.Round(config.Planning.FailurePenalty * CostUnits.Scale);
     }
 

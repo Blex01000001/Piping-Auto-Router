@@ -14,7 +14,14 @@ namespace PipingRouter.Engine.Routing;
 /// 抵達終點格時必須沿終點接口方向的反向（管線從終點接口外側直進）。禁止 180 度回頭。
 /// 起點格與終點格是「端點專用」：不可回到起點格，也不可穿越終點格（只能以抵達方向進入一次）。
 /// 其餘的自交（格子重複經過）無法在 (格子, 方向) 狀態空間中禁止，會以 SelfOverlap 警告標示。
-/// 元件序列索引（已放置到第幾個元件）預留在狀態裡，第一階段不使用。
+///
+/// 元件序列（<see cref="ComponentPlan"/>）：狀態多一維「進度」= 已放元件數 k ∈ [0, K] × 上一個事件的種類
+/// （起點／彎頭／元件），run 改成「從上一個事件起算的直管格數」（起點事件下 run − 1 才是距離，因為起點狀態 run = 1）。
+/// 放置元件 = 在目前格子放下第 k 個元件並沿同方向前進一步（元件因此一定在直管段內部，不會在起點、終點或彎頭頂點）；
+/// 條件：與上一個事件的距離 ≥ 需求格數，手輪元件還要水平、高度合規、淨空區不碰障礙物。
+/// 轉彎條件依上一個事件而定：起點 → 不限；彎頭 → run ≥ N；元件 k → run ≥ ToBend(k)。
+/// 抵達終點必須 k = K，且若上一個事件是元件，距離 ≥ ToEnd(K−1)。放置本身不加成本（Q2：成本只看長度、彎頭、區域）。
+/// 沒有元件序列時 K = 0：進度維度只有 1、起點 run = N、事件一律視為「彎頭」，狀態編碼與以前完全相同。
 ///
 /// 成本（整數定點）= 長度權重 × 每步毫米數 + 彎頭權重 × 彎頭數 + 區域懲罰 × 進入 Penalized 格的次數。
 /// 啟發函數 = 到終點的格數下界 × 每步成本 + 還需要的最少彎頭數 × 彎頭成本（可採納且一致）。
@@ -66,8 +73,9 @@ public sealed class AStarRouter : IRouter
                 info0 with { Expanded = expanded }, snap);
 
         // ---- 輸入檢查 ----
-        if (line.ComponentSequence.Count > 0)
-            return Fail("NotSupported", "元件序列佈線尚未實作；請讓 componentSequence 為空。");
+        var plan = ComponentPlan.Build(line, constraints, grid.CellSize, minRun, out string? planError);
+        if (planError != null) return Fail("InvalidInput", planError);
+        int compCount = plan?.Count ?? 0;
 
         long step = Scaled(config.Weights.Length * grid.CellSize);
         long bend = Scaled(config.Weights.Bend);
@@ -93,16 +101,39 @@ public sealed class AStarRouter : IRouter
 
         // ---- A* ----
         var dset = DirectionSet.For(config.Directions);
-        var layout = new StateLayout(dset.Count, minRun);        // 元件序列索引預留（第一階段恆為 0）
+        // 進度 phase = k × 3 + 事件種類（0 起點、1 彎頭、2 元件）；沒有元件時只有一種進度（phase 0，事件視為彎頭）
+        int runCap = plan == null ? minRun : Math.Max(minRun, plan.MaxNeed) + 1;
+        int phases = plan == null ? 1 : (compCount + 1) * 3;
+        var layout = new StateLayout(dset.Count, runCap, phases);
         long stateCount = grid.CellCount * layout.StatesPerCell;
         if (stateCount > int.MaxValue)
             return Fail("GridTooLarge",
-                $"搜尋狀態數 {stateCount}（格子 × 6 方向 × 最小直管 {minRun} 格）過多；請加大格子或縮小場景。", snap);
+                $"搜尋狀態數 {stateCount}（格子 × 6 方向 × 直管格數上限 {runCap} × 元件進度 {phases}）過多；請加大格子或縮小場景。", snap);
         IStateStore store = stateCount <= MaxStatesForArrays
             ? new ArrayStateStore((int)stateCount)
             : new DictionaryStateStore();
 
-        int startState = layout.Encode(grid.LinearIndex(startCell), startDir, minRun);
+        const int EvStart = 0, EvBend = 1, EvComp = 2;
+        int Phase(int k, int ev) => plan == null ? 0 : k * 3 + ev;
+        int startState = plan == null
+            ? layout.Encode(grid.LinearIndex(startCell), startDir, minRun)
+            : layout.Encode(grid.LinearIndex(startCell), startDir, 1, Phase(0, EvStart));
+
+        // 手輪放置判斷的快取（每個元件、每個格子算一次）：0 未算、1 可放、2 不可放
+        var wheelCache = new Dictionary<int, byte[]>();
+        bool WheelOk(int k, int linear, int dir)
+        {
+            var hw = plan!.Handwheel[k];
+            if (hw == null) return true;
+            if (dset.StepZ(dir) != 0) return false;                        // 手輪閥只支援水平管
+            if (!wheelCache.TryGetValue(k, out var arr)) wheelCache[k] = arr = new byte[grid.CellCount];
+            if (arr[linear] == 0)
+            {
+                var c = new CellIndex(linear % grid.Nx, linear / grid.Nx % grid.Ny, linear / (grid.Nx * grid.Ny));
+                arr[linear] = constraints.Handwheels!.Allows(grid.CellCenter(c), hw) ? (byte)1 : (byte)2;
+            }
+            return arr[linear] == 1;
+        }
         int goalLinear = grid.LinearIndex(goalCell);
         var open = new PriorityQueue<OpenItem, OpenKey>();
         long seq = 0;
@@ -156,7 +187,10 @@ public sealed class AStarRouter : IRouter
             store.Close(s);
             expanded++;
 
-            layout.Decode(s, out int linear, out int d, out int run, out _);
+            layout.Decode(s, out int linear, out int d, out int run, out int phase);
+            int placed = plan == null ? 0 : phase / 3;
+            int ev = plan == null ? EvBend : phase % 3;
+            int distFromEvent = ev == EvStart ? run - 1 : run;
             int cx = linear % grid.Nx;
             int cy = linear / grid.Nx % grid.Ny;
             int cz = linear / (grid.Nx * grid.Ny);
@@ -167,7 +201,8 @@ public sealed class AStarRouter : IRouter
             if (linear == goalLinear)
             {
                 // 終點格是端點專用：不從終點往外展開。第一個抵達的終點狀態就是答案（成本最佳）。
-                if (goalState < 0 && (anyArrival || d == arriveDir))
+                if (goalState < 0 && (anyArrival || d == arriveDir) && placed == compCount
+                    && (ev != EvComp || distFromEvent >= plan!.ToEnd[compCount - 1]))
                 {
                     goalState = s;
                     if (seed == 0) break;
@@ -175,19 +210,47 @@ public sealed class AStarRouter : IRouter
                 continue;
             }
 
-            for (int nd = 0; nd < dset.Count; nd++)
+            // 轉彎需要的直管格數依上一個事件而定
+            int bendNeed = ev switch
             {
+                EvStart => 0,
+                EvBend => minRun,
+                _ => plan!.ToBend[placed - 1],
+            };
+            // 能否在這一格放下第 placed 個元件（放下後沿原方向前進一步）
+            bool canPlace = plan != null && placed < compCount && s != startState
+                && distFromEvent >= (ev == EvComp ? plan.FromPrevious[placed] : plan.FromStartOrBend[placed])
+                && WheelOk(placed, linear, d);
+
+            for (int move = 0; move < dset.Count + 1; move++)
+            {
+                bool place = move == dset.Count;                       // 最後一個「移動」是放置元件 + 沿原方向前進
+                if (place && !canPlace) continue;
+                int nd = place ? d : move;
                 if (s == startState && nd != startDir) continue;     // 起點第一步必須沿接口方向
                 if (nd == dset.Opposite(d)) continue;                 // 不可 180 度回頭
-                if (nd != d && run < minRun) continue;                // 兩彎頭之間的直管還不夠長，不能轉彎
+                if (nd != d && run < bendNeed) continue;              // 直管還不夠長，不能轉彎
 
                 var next = new CellIndex(cx + dset.StepX(nd), cy + dset.StepY(nd), cz + dset.StepZ(nd));
                 if (grid.IsBlocked(next)) continue;
                 if (next == startCell) continue;                       // 起點格是端點專用
                 if (next == goalCell && nd != arriveDir && !anyArrival) continue;   // 終點格只能以抵達方向進入
 
-                int nrun = nd == d ? Math.Min(run + 1, minRun) : 1;
-                int ns = layout.Encode(grid.LinearIndex(next), nd, nrun);
+                int ns;
+                if (plan == null)
+                {
+                    int nrun = nd == d ? Math.Min(run + 1, minRun) : 1;
+                    ns = layout.Encode(grid.LinearIndex(next), nd, nrun);
+                }
+                else if (place)
+                {
+                    ns = layout.Encode(grid.LinearIndex(next), nd, 1, Phase(placed + 1, EvComp));
+                }
+                else
+                {
+                    int nrun = nd == d ? Math.Min(run + 1, runCap) : 1;
+                    ns = layout.Encode(grid.LinearIndex(next), nd, nrun, Phase(placed, nd == d ? ev : EvBend));
+                }
 
                 long cost = step;
                 cost += bend * dset.BendClass(d, nd);
@@ -228,15 +291,19 @@ public sealed class AStarRouter : IRouter
 
         var cells = new List<CellIndex>(states.Count);
         var dirs = new List<int>(states.Count);
+        var placedAt = new List<int>(states.Count);
         foreach (int s in states)
         {
-            layout.Decode(s, out int linear, out int dir, out _, out _);
+            layout.Decode(s, out int linear, out int dir, out _, out int phase);
             cells.Add(new CellIndex(linear % grid.Nx, linear / grid.Nx % grid.Ny, linear / (grid.Nx * grid.Ny)));
             dirs.Add(dir);
+            placedAt.Add(plan == null ? 0 : phase / 3);
         }
 
         // 折線：起點中心、每個轉彎的格子中心、終點中心（共線點合併）
+        // 元件：進度在第 i 步遞增 → 元件放在 cells[i − 1]（直管段內部），位置 = 目前折線段的起點到該格中心
         var polyline = new List<Vec3> { grid.CellCenter(cells[0]) };
+        var components = new List<PlacedComponent>();
         int bends = 0;
         long penalized = 0;
         for (int i = 1; i < cells.Count; i++)
@@ -245,6 +312,12 @@ public sealed class AStarRouter : IRouter
             {
                 bends++;
                 polyline.Add(grid.CellCenter(cells[i - 1]));
+            }
+            if (placedAt[i] > placedAt[i - 1])
+            {
+                int k = placedAt[i] - 1;
+                double along = (grid.CellCenter(cells[i - 1]) - polyline[^1]).Length;
+                components.Add(new PlacedComponent($"{line.Id}-C{k + 1}", plan!.Types[k], polyline.Count - 1, along));
             }
             if (grid.IsPenalized(cells[i])) penalized++;
         }
@@ -264,11 +337,12 @@ public sealed class AStarRouter : IRouter
         }
 
         return new RouteResult(line.Id, RouteStatus.Success, null, polyline, cells, metrics, snap,
-            info0 with { Expanded = expanded }) { Warnings = warnings };
+            info0 with { Expanded = expanded }) { Warnings = warnings, Components = components };
     }
 
     /// <summary>
-    /// 失敗診斷（同一個格子上能做的放寬）：最小直管 = 0、不要求抵達方向。每項各自從原條件單獨放寬、重跑一次搜尋，
+    /// 失敗診斷（同一個格子上能做的放寬）：最小直管 = 0、不要求抵達方向；有元件序列時再加
+    /// 元件直管段（直管段倍數當 0，只保留本體長度）與手輪條件（不檢查水平、高度、淨空）。每項各自從原條件單獨放寬、重跑一次搜尋，
     /// 重跑時不再診斷。需要重新體素化的放寬（淨距）由 <see cref="LineRouter"/> 補上。
     /// 條件本來就沒有的（例如最小直管本來就是 1 格）就不列出。
     /// </summary>
@@ -282,6 +356,16 @@ public sealed class AStarRouter : IRouter
         if (constraints.EnforceArrivalDirection)
             outcomes.Add(Outcome("ArrivalDirection", "終點抵達方向",
                 RouteCore(grid, line, config, constraints with { EnforceArrivalDirection = false }, allowDiagnosis: false)));
+        if (line.ComponentSequence.Count > 0 && constraints.ComponentTypes is { } types)
+        {
+            var plan = ComponentPlan.Build(line, constraints, grid.CellSize, minRun, out _);
+            if (plan != null && !constraints.RelaxComponentStraightRun && plan.AnyStraightRunRequirement(types))
+                outcomes.Add(Outcome("ComponentStraightRun", "元件直管段",
+                    RouteCore(grid, line, config, constraints with { RelaxComponentStraightRun = true }, allowDiagnosis: false)));
+            if (plan != null && !constraints.RelaxHandwheel && plan.AnyHandwheel(types))
+                outcomes.Add(Outcome("Handwheel", "手輪條件",
+                    RouteCore(grid, line, config, constraints with { RelaxHandwheel = true }, allowDiagnosis: false)));
+        }
         return RouteDiagnosis.From(outcomes);
     }
 

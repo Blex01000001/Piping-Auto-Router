@@ -112,6 +112,12 @@ public sealed record RouteResult(
     public IReadOnlyList<RouteWarning> Warnings { get; init; } = Array.Empty<RouteWarning>();
 
     /// <summary>
+    /// 依元件序列放置的元件（沿流向排列）：位置以「折線第幾段、離該段起點多遠」表示，與人工管線的元件相同。
+    /// id = 管線 id + "-C" + 序號（從 1 起算）。沒有元件序列或失敗時為空。
+    /// </summary>
+    public IReadOnlyList<Scene.PlacedComponent> Components { get; init; } = Array.Empty<Scene.PlacedComponent>();
+
+    /// <summary>
     /// 這條管線在連續座標下的規則檢查報告（對障礙物、維修區、最小直管等做精確檢查；見 <see cref="RouteResultExtensions.WithRuleReport"/>）。
     /// 佈線本身不會填它；失敗的結果沒有。
     /// </summary>

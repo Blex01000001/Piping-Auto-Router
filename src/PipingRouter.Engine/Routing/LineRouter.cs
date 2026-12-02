@@ -26,7 +26,7 @@ public static class LineRouter
                 new RouteSearchInfo(0, config.Search.Seed, config.VoxelSizeMm));
         }
         router ??= new AStarRouter();
-        var constraints = RouteConstraints.From(rules);
+        var constraints = RouteConstraints.From(rules, scene);
         var result = router.Route(grid.Grid, line, config, constraints);
 
         if (result.Failure is { Code: "NoPathExists" or "StartBlocked" or "GoalBlocked" } failure && config.DiagnoseOnFailure)
@@ -44,7 +44,13 @@ public static class LineRouter
                     outcomes.Add(AStarRouter.Outcome("Clearance", "障礙物淨距",
                         router.Route(relaxedGrid, line, quiet, constraints)));
                 outcomes.Add(AStarRouter.Outcome("AllRelaxed", "全部條件",
-                    router.Route(relaxedGrid, line, quiet, new RouteConstraints(0, EnforceArrivalDirection: false))));
+                    router.Route(relaxedGrid, line, quiet, constraints with
+                    {
+                        MinStraightBetweenBendsMm = 0,
+                        EnforceArrivalDirection = false,
+                        RelaxComponentStraightRun = true,
+                        RelaxHandwheel = true,
+                    })));
             }
             result = result with { Failure = failure with { Diagnosis = RouteDiagnosis.From(outcomes) } };
         }
@@ -84,14 +90,17 @@ public static class LineRouter
         var built = Voxelizer.Build(scene, rules, config.VoxelSizeMm, line.CollisionRadiusMm, options);
         if (built.Grid == null) return new[] { first };
 
-        var constraints = RouteConstraints.From(rules);
+        var constraints = RouteConstraints.From(rules, scene);
         var results = new List<RouteResult> { first };
-        var seen = new HashSet<string> { string.Join(";", first.Cells) };
+        // 同一條路徑、元件位置不同也算不同的備選
+        static string Key(RouteResult r) => string.Join(";", r.Cells) + "|" +
+            string.Join(";", r.Components.Select(c => $"{c.SegmentIndex}@{c.DistanceFromStartMm.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+        var seen = new HashSet<string>(StringComparer.Ordinal) { Key(first) };
         for (int i = 1; i < maxSeeds && results.Count < count; i++)
         {
             var cfg = config with { Search = config.Search with { Seed = config.Search.Seed + i } };
             var r = router.Route(built.Grid, line, cfg, constraints);
-            if (r.Success && seen.Add(string.Join(";", r.Cells))) results.Add(r);
+            if (r.Success && seen.Add(Key(r))) results.Add(r);
         }
         return results;
     }

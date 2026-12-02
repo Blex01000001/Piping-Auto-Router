@@ -312,10 +312,10 @@ public static class RuleChecker
                 return;
             }
 
-            var center = p + hw.CenterOffsetFromAxisMm;
+            var center = HandwheelGeometry.Center(p, hw);
             double height = center.Z - _scene.FloorZ;
             var range = hw.HeightAboveFloorMm;
-            bool badHeight = height < range.Min - _eps || height > range.Max + _eps;
+            bool badHeight = !HandwheelGeometry.HeightOk(center, hw, _scene.FloorZ, _eps);
             Add(RuleIds.HandwheelHeight, badHeight, new[] { pipe.Id, comp.Id }, center, height,
                 new RuleLimit(range.Min, range.Max), "mm",
                 badHeight
@@ -323,25 +323,14 @@ public static class RuleChecker
                     : $"元件 {comp.Id} 手輪中心離地 {F(height)} mm，在範圍 {F(range.Min)}–{F(range.Max)} mm 內");
 
             // ---- 淨空區 ----
-            Aabb? zoneBox = null;
-            AxisCylinder? zoneCyl = null;
-            switch (hw.ClearanceZone)
-            {
-                case CylinderClearanceZone cz:
-                    zoneCyl = new AxisCylinder(center.With(Axis.Z, center.Z - cz.HeightMm / 2), cz.RadiusMm, cz.HeightMm, Axis.Z);
-                    break;
-                case BoxClearanceZone bz:
-                    var half = bz.SizeMm * 0.5;
-                    zoneBox = new Aabb(center - half, center + half);
-                    break;
-            }
+            var (zoneBox, zoneCyl) = HandwheelGeometry.Zone(center, hw.ClearanceZone);
 
             var ids = new List<string> { pipe.Id, comp.Id };
             int intruders = 0;
 
             foreach (var ob in _scene.Obstacles)
             {
-                if (ZoneOverlapsShape(zoneBox, zoneCyl, ob.Shape))
+                if (HandwheelGeometry.Overlaps(zoneBox, zoneCyl, ob.Shape, _eps))
                 {
                     intruders++;
                     ids.Add(ob.Id);
@@ -363,15 +352,6 @@ public static class RuleChecker
                     ? $"元件 {comp.Id} 手輪淨空區內有 {intruders} 個物件侵入：{string.Join("、", ids.Skip(2))}"
                     : $"元件 {comp.Id} 手輪淨空區內無侵入物件");
         }
-
-        private bool ZoneOverlapsShape(Aabb? zoneBox, AxisCylinder? zoneCyl, Shape shape) => (zoneBox, zoneCyl, shape) switch
-        {
-            ({ } zb, _, BoxShape b) => ShapeOverlap.Overlaps(zb, b.Box, _eps),
-            ({ } zb, _, CylinderShape c) => ShapeOverlap.Overlaps(zb, c.Cylinder, _eps),
-            (_, { } zc, BoxShape b) => ShapeOverlap.Overlaps(zc, b.Box, _eps),
-            (_, { } zc, CylinderShape c) => ShapeOverlap.Overlaps(zc, c.Cylinder, _eps),
-            _ => false,
-        };
 
         private bool PipeIntrudesZone(PipeDef other, Aabb? zoneBox, AxisCylinder? zoneCyl)
         {

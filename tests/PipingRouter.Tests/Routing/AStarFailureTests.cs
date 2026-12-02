@@ -75,12 +75,23 @@ public class AStarFailureTests
     }
 
     [Fact]
-    public void ComponentSequence_IsNotSupportedYet()
+    public void ComponentSequence_UnknownType_IsInvalidInput()
     {
         var s = LoadScene("s01_open_straight");
-        var line = s.Lines[0] with { ComponentSequence = new[] { "handValve" } };
+        var line = s.Lines[0] with { ComponentSequence = new[] { "checkValve", "mysteryValve" } };
         var r = LineRouterRoute(s, line);
-        AssertFailure(r, "NotSupported");
+        AssertFailure(r, "InvalidInput");
+        Assert.Contains("mysteryValve", r.Failure!.Message);
+    }
+
+    [Fact]
+    public void ComponentSequence_WithoutCatalog_IsInvalidInput()
+    {
+        var s = LoadScene("s01_open_straight");
+        var line = s.Lines[0] with { ComponentSequence = new[] { "checkValve" } };
+        var r = new AStarRouter().Route(GridFor(s, line), line, Config, RouteConstraints.From(Example));   // 沒有型錄
+        AssertFailure(r, "InvalidInput");
+        Assert.Contains("型錄", r.Failure!.Message);
     }
 
     [Fact]

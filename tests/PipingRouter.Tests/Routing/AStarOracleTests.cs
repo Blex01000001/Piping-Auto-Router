@@ -120,6 +120,61 @@ public class AStarOracleTests
         Assert.True(overlaps <= success / 4, $"自交過於頻繁：{overlaps}/{success}");
     }
 
+    /// <summary>元件序列：A* 的成本必須等於獨立的參考 Dijkstra（含元件規則）；每個成功結果都要通過規則檢查器的元件規則。</summary>
+    [Theory]
+    [InlineData(11, 3, 8, 15)]
+    [InlineData(12, 3, 8, 15)]
+    [InlineData(13, 10, 18, 5)]
+    public void MatchesDijkstra_WithComponentSequences(int seed, int minObs, int maxObs, int minSuccess)
+    {
+        var rng = new Random(seed * 104729);
+        string[] pool = { "checkValve", "handValve", "controlValve", "flowMeter" };
+        int success = 0, noPath = 0, skipped = 0;
+        const int cases = 40;
+
+        for (int iter = 0; iter < cases; iter++)
+        {
+            var scene = RandomScene(rng, minObs, maxObs);
+            var rules = Example with { MinStraightBetweenBendsMm = new[] { 0.0, 200, 300 }[rng.Next(3)] };
+            var cfg = Config with
+            {
+                Weights = new RoutingWeights(Length: 1, Bend: rng.Next(0, 4) * 60, ZonePenaltyPerCell: rng.Next(0, 3) * 30),
+                Search = Config.Search with { Seed = rng.Next(0, 2) == 0 ? 0 : rng.Next(1, 1000) },
+            };
+            var probe = GridFor(scene, ProbeLine, cfg, rules);
+            var raw = RandomLine(rng, probe);
+            if (raw == null) { skipped++; continue; }
+            // 流量計需要很長的直管，在 1.5 m 的場景裡很少放得下，所以少抽
+            var seq = Enumerable.Range(0, rng.Next(1, 3)).Select(_ => pool[rng.Next(rng.Next(5) == 0 ? 4 : 3)]).ToArray();
+            var line = raw with { ComponentSequence = seq };
+            var scene2 = scene with { Lines = new[] { line } };
+
+            var grid = GridFor(scene2, line, cfg, rules);
+            var r = LineRouter.Route(scene2, line, rules, cfg with { DiagnoseOnFailure = false });
+            long? best = ReferenceOptimumWithComponents(grid, line, cfg, MinCells(rules, cfg), rules, scene2);
+
+            if (r.Success)
+            {
+                Assert.NotNull(best);
+                AssertValid(scene2, line, r, grid, cfg, rules, allowSelfOverlap: true);
+                Assert.Equal(best, r.Metrics!.Cost.Total);
+                success++;
+            }
+            else if (r.Failure!.Code == "InvalidInput")
+            {
+                skipped++;
+            }
+            else
+            {
+                Assert.Equal("NoPathExists", r.Failure.Code);
+                Assert.Null(best);
+                noPath++;
+            }
+        }
+        Assert.True(success >= minSuccess, $"成功案例太少：success={success} noPath={noPath} skipped={skipped}");
+        Assert.True(noPath >= 1, $"應該出現無解：noPath={noPath}");
+    }
+
     [Fact]
     public void LargeGrid_UsesDictionaryStore_AndStillWorks()
     {

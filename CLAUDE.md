@@ -36,15 +36,16 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 | `samples/results/*.json` | 範例輸出（給 Dashboard 開發直接讀取，同時是 golden 檔）：`*.route.json` 單條佈線結果、`*.plan.json`／`*.plan-failing.json` 多條管線整體結果、`*.rules.json` 人工管線的規則報告 |
 | `src/PipingRouter.Engine/Geometry/` | 向量、方塊、軸向圓柱、線段、膠囊體；`SegmentAabb`／`SegmentCylinder`／`SegmentSegment` 距離與相交；`ShapeDistance`（體素化用）、`ShapeOverlap`（手輪淨空用） |
 | `src/PipingRouter.Engine/Scene/SceneModel.cs` | 場景模型：障礙物、維修區、管線需求（`LineRequest`）、人工管線（`PipeDef`） |
-| `src/PipingRouter.Engine/Rules/RuleChecker.cs` | 精確規則檢查（干涉、淨距、維修區、彎頭間直管、元件直管段、手輪）；`RuleIds.cs` 規則 id；`RuleConfig.cs` 規則設定模型；`PolylineInfo.cs` 折線沿程參數化 |
+| `src/PipingRouter.Engine/Rules/RuleChecker.cs` | 精確規則檢查（干涉、淨距、維修區、彎頭間直管、元件直管段、手輪）；`RuleIds.cs` 規則 id；`RuleConfig.cs` 規則設定模型；`PolylineInfo.cs` 折線沿程參數化；`HandwheelGeometry.cs` 手輪中心／高度／淨空區（檢查器、佈線器、Dashboard 共用） |
 | `src/PipingRouter.Engine/Routing/Voxelizer.cs`、`VoxelGrid.cs` | 保守式體素化、格子（旗標、吸附、Clone、StampCapsule） |
 | `src/PipingRouter.Engine/Routing/AStarRouter.cs` | 單條管線軸向 A*（成本、啟發函數 `DistanceField`／`MinRemainingBends`、最小直管、接口方向、種子與最佳平台、同格子的失敗診斷） |
 | `src/PipingRouter.Engine/Routing/LineRouter.cs` | 一條管線的完整流程（建格子 → A* → 需重新體素化的診斷）、`RouteAndCheck`、`RouteAlternatives` |
 | `src/PipingRouter.Engine/Routing/RoutePlanner.cs`、`RoutePlan.cs`、`IRouteOrderStrategy.cs` | 多條管線依序佈線、整體評估（Score）、順序策略 |
-| `src/PipingRouter.Engine/Routing/RouteResult.cs`、`RouteConstraints.cs`、`RoutingConfig.cs` | 佈線結果／失敗／診斷模型、規則約束、佈線設定模型 |
+| `src/PipingRouter.Engine/Routing/RouteResult.cs`、`RouteConstraints.cs`、`RoutingConfig.cs` | 佈線結果／失敗／診斷模型（含放置的元件）、規則約束（含元件型錄、`HandwheelSite`）、佈線設定模型 |
+| `src/PipingRouter.Engine/Routing/ComponentPlan.cs` | 元件序列換算成搜尋的格數需求（事件間距離、手輪） |
 | `src/PipingRouter.Engine/Routing/StateLayout.cs`、`DirectionSet.cs`、`StateStore.cs` | 搜尋狀態編碼（含預留的元件序列維度）、方向表、狀態儲存 |
 | `src/PipingRouter.Engine/Io/` | 所有 JSON 讀寫：`JsonObj`（讀，帶路徑收集錯誤）、`JsonOut`（寫，確定的格式）、各模型的 `*Json.cs` |
-| `tests/PipingRouter.Tests/Rules/RuleTestKit.cs`、`Routing/RouteTestKit.cs` | 測試共用工具：範例設定、場景建構、`AssertValid`、參考 Dijkstra（`ReferenceOptimum`） |
+| `tests/PipingRouter.Tests/Rules/RuleTestKit.cs`、`Routing/RouteTestKit.cs` | 測試共用工具：範例設定、場景建構、`AssertValid`（含元件規則）、參考 Dijkstra（`ReferenceOptimum`、`ReferenceOptimumWithComponents`） |
 | `tests/PipingRouter.Tests/Routing/GoldenFiles.cs` | golden 比對與 `UPDATE_GOLDEN=1` 重新產生 |
 | `tests/PipingRouter.Tests/ArchitectureTests.cs` | 相依方向檢查（Engine 無參考、Tests／Dashboard 只參考 Engine、sln 含三個專案） |
 | `src/PipingRouter.Dashboard/Services/DashboardService.cs` | Dashboard 與 Engine 之間的薄層：讀場景／設定、佈線（`RoutePlanner` 依場景順序 + 規則報告）、檢查人工管線、開啟 `samples/results` 結果檔 |
@@ -92,6 +93,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   StartOutOfBounds／GoalOutOfBounds／NoPathExists／SearchLimitExceeded／NotSupported／InvalidInput／GridTooLarge…）。
 - 失敗診斷（RoutingConfig.DiagnoseOnFailure）：NoPathExists／StartBlocked／GoalBlocked 時，把條件各自單獨放寬、重跑一次搜尋，
   結果放在 RouteFailure.Diagnosis：MinStraight（最小直管 = 0）、ArrivalDirection（不要求抵達方向，AStarRouter 內以同一個格子重跑）、
+  ComponentStraightRun／Handwheel（只在有元件序列時，同一個格子重跑）、
   Clearance（障礙物淨距 = 0，需重新體素化，由 LineRouter 補上）、AllRelaxed（全部放寬，用來區分「需要多項一起調整」與
   「幾何上被阻隔」）。本來就已放寬的條件不列出。Summary 只在證據充分時下結論：AllRelaxed 以 NoPathExists 失敗才說「幾何上被阻隔」，
   達到搜尋上限者標示「無法判定」。SearchLimitExceeded 不做診斷。
@@ -115,7 +117,15 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   順序由 IRouteOrderStrategy.Choose(lineCount, evaluate) 決定（內建：GivenOrder／FixedOrder／ExhaustiveOrder；
   新策略只要實作這個介面，Router 與 Planner 都不用改）。Evaluate 對同一順序有快取；Results[i] 對應 scene.Lines[i]。
   Planner 不是執行緒安全的。第一條佈線的管線不受影響，後面的管線成本只會不減（只多了限制）。
-- 搜尋狀態編碼（Routing/StateLayout）：(格子, 方向, run, 元件序列索引 comp)；第一階段 comp 恆為 0、ComponentCount = 1。
+- 元件序列（LineRequest.ComponentSequence，沿流向）：佈線器把元件放在格子中心、直管段內部（放下後沿原方向前進一步，所以不在起點、
+  終點或彎頭頂點）。事件（起點、彎頭、元件、終點）之間的格數需求（`ComponentPlan`，向上取整且至少 1）：起點／彎頭→元件 h+上游、
+  元件→元件 h1+h2+max(下游1, 上游2)、元件→終點 h+下游、元件→彎頭 max(h+下游, 最小直管)（保守）、彎頭→彎頭 最小直管；
+  h = 本體長度 / 2，上下游 = 直管段倍數 × 外徑。手輪元件只能在水平段、高度合規、淨空區不碰障礙物（`HandwheelSite`；不看其他管線）。
+  放置不加成本（由種子在等成本位置之間挑）。序列裡有型錄沒有的類型或缺少型錄／場景資訊 → InvalidInput。
+  狀態 = (格子, 方向, 距上一事件格數, 進度 = 已放數 × 3 + 事件種類)；沒有元件時編碼與以前完全相同。
+  結果放在 `RouteResult.Components`（id = 管線 id + `-C` + 序號），`ToPipe`／規則報告會一併檢查。
+  失敗診斷在有元件時多兩項：ComponentStraightRun（直管段倍數當 0，只留本體長度）、Handwheel（不檢查手輪）；AllRelaxed 也包含它們。
+- 搜尋狀態編碼（Routing/StateLayout）：(格子, 方向, run, 元件序列進度 comp)；沒有元件序列時 comp 恆為 0、ComponentCount = 1。
   方向表（Routing/DirectionSet）：目前只有 Axis6；45 度日後新增方向集合並擴充 BendClass 即可，搜尋主體不用改。
 - 形狀重疊（Geometry/ShapeOverlap）的語意：兩形狀各內縮 eps 後做閉集合相交，貼合不算重疊。
 - Dashboard（src/PipingRouter.Dashboard）：只有一個頁面（`/`，InteractiveServer、不預先轉譯）。「佈線」= `RoutePlanner` 依場景順序
@@ -164,6 +174,9 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - Three.js 以固定版本檔案放在 `wwwroot/lib/three/`、用 import map 載入 — 使用者決定：不引入 npm／LibMan 等建置工具、離線可用 — 不要改成 CDN 或 npm；升級時整批替換檔案並更新本檔版本號。
 - Dashboard 第一版不寫自動化測試，改用建置 + Playwright 截圖人工檢查 — 使用者決定（Tests 只參考 Engine、不加 bUnit）— 要加測試先討論另開測試專案。
 - 搜尋狀態一律經 `StateLayout` 編碼、方向一律經 `DirectionSet` — 元件序列與 45 度只需擴充這兩處 — 不要在 `AStarRouter` 寫死方向數或狀態公式。
+- 元件放置是「放下並沿原方向前進一步」的轉移，元件→彎頭用 max(h+下游, 最小直管) — 使用者決定（保守）：精確計算要多一個「距上一個彎頭」的計數，狀態數再乘十幾倍 —
+  不要改成精確版本而不先討論；也不要讓元件放在彎頭頂點或端點。
+- 手輪位置／淨空區一律經 `HandwheelGeometry` — 佈線器判斷可放與檢查器判斷合規必須一致 — 不要在別處重寫公式。
 - 測試的參考解（`ReferenceOptimum`）照規格獨立實作 — 才能抓到 A* 的錯 — 不要讓它呼叫 `AStarRouter` 的程式碼。
 
 ## 設計規範
@@ -202,7 +215,6 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - `ViewModel.cs` 的屬性名稱 — 看起來只是 C# 記錄 — JS interop 序列化成 camelCase，`viewer.js` 直接讀這些名稱；改名要兩邊一起改，否則 3D 靜默少畫東西。
 - `viewer.js` 吸附誤差的 `depthTest: false` 與 `line.raycast = () => {}` — 看起來奇怪 — 格子中心就是管端、會被管子包住，所以畫在最上層；
   虛線從接口出發，若可點選會搶走接口的點選。
-- `ViewBuilder.AddComponent` 的手輪淨空區位置 — 看起來是重複 Engine 的公式 — 必須和 `RuleChecker.Handwheel` 一致，改其中一邊要同步改另一邊。
 - `App.razor` 的 import map — 看起來可以刪 — `OrbitControls.js` 以 `import ... from 'three'` 匯入，沒有 import map 會載入失敗。
 - `Home.razor` 的 `prerender: false` — 預先轉譯會讓頁面初始化跑兩次（讀檔兩次），且 JS 檢視器只能在互動模式建立。
 - `DataCatalog` 只接受清單裡出現過的檔名 — 看起來繞了一圈 — 防止下拉選單送來 `../` 之類的名稱讀到資料夾外的檔案。
@@ -221,8 +233,8 @@ Visual Studio 把 `PipingRouter.Dashboard` 設為啟動專案後按 ▶。Engine
 ## 範圍
 第一階段（Engine + Tests）已完成；第二階段已完成 Dashboard 第一版（選檔、佈線、結果與規則報告、3D 檢視）。第一階段內容：幾何、場景／設定 JSON、精確規則檢查、保守式體素化、單條管線軸向 A*
 （彎頭成本、最小直管長度、失敗診斷、確定性與種子）、結果／規則報告／整體計畫 JSON、多條管線順序評估介面。
-後續階段（架構已預留位置，尚未實作）：元件序列（逆止閥 → 手閥 → 流量計…，StateLayout 的 comp 維度）、
-Dashboard 的後續功能（見 TODO）、MCTS／遺傳演算法／模擬退火的順序策略、45 度彎頭（DirectionSet）。
+第二階段也已完成元件序列佈線（逆止閥 → 手閥 → 流量計…，見約定）。
+後續階段（架構已預留位置，尚未實作）：Dashboard 的後續功能（見 TODO）、MCTS／遺傳演算法／模擬退火的順序策略、45 度彎頭（DirectionSet）。
 具體的待辦與已知問題見 `docs/TODO.md`。
 
 ## 使用者的工作習慣
