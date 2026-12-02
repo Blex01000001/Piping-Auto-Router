@@ -63,7 +63,21 @@ public static class RoutingConfigJson
         {
             double penalty = pl.OptNum("failurePenalty", PlanningSettings.Default.FailurePenalty);
             if (!(penalty > 0) || penalty > 1e12) pl.Error("failurePenalty", "OutOfRange", "failurePenalty 必須 > 0 且 ≤ 1e12");
-            planning = new PlanningSettings(penalty);
+            var annealing = AnnealingSettings.Default;
+            var an = pl.Obj("annealing", false);
+            if (an != null)
+            {
+                var d = AnnealingSettings.Default;
+                long max = an.OptLong("maxEvaluations", d.MaxEvaluations);
+                double t0 = an.OptNum("initialTemperature", d.InitialTemperature);
+                double t1 = an.OptNum("finalTemperature", d.FinalTemperature);
+                long seed = an.OptLong("seed", d.Seed);
+                if (max < 1 || max > 1_000_000) an.Error("maxEvaluations", "OutOfRange", "maxEvaluations 必須在 1..1000000");
+                if (!(t1 > 0) || t1 > 1e12) an.Error("finalTemperature", "OutOfRange", "finalTemperature 必須 > 0 且 ≤ 1e12");
+                if (!(t0 >= t1) || t0 > 1e12) an.Error("initialTemperature", "OutOfRange", "initialTemperature 必須 ≥ finalTemperature 且 ≤ 1e12");
+                annealing = new AnnealingSettings(max, t0, t1, seed);
+            }
+            planning = new PlanningSettings(penalty) { Annealing = annealing };
         }
 
         var prefs = new SortedDictionary<string, ComponentPreference>(StringComparer.Ordinal);
@@ -99,7 +113,13 @@ public static class RoutingConfigJson
             .Add("search", new JObj()
                 .Add("maxExpandedNodes", c.Search.MaxExpandedNodes)
                 .Add("seed", c.Search.Seed))
-            .Add("planning", new JObj().Add("failurePenalty", c.Planning.FailurePenalty));
+            .Add("planning", new JObj()
+                .Add("failurePenalty", c.Planning.FailurePenalty)
+                .Add("annealing", new JObj()
+                    .Add("maxEvaluations", c.Planning.Annealing.MaxEvaluations)
+                    .Add("initialTemperature", c.Planning.Annealing.InitialTemperature)
+                    .Add("finalTemperature", c.Planning.Annealing.FinalTemperature)
+                    .Add("seed", c.Planning.Annealing.Seed)));
         var prefs = new JObj();
         foreach (var (type, p) in c.ComponentPreferences.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value)))
             prefs.Add(type, new JObj()

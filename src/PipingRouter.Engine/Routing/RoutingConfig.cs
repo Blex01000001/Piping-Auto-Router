@@ -18,6 +18,18 @@ public sealed record SearchSettings(long MaxExpandedNodes, long Seed);
 public sealed record PlanningSettings(double FailurePenalty)
 {
     public static PlanningSettings Default { get; } = new(1_000_000);
+
+    /// <summary>模擬退火順序搜尋（<see cref="AnnealingOrderStrategy"/>）的參數。</summary>
+    public AnnealingSettings Annealing { get; init; } = AnnealingSettings.Default;
+}
+
+/// <summary>
+/// 模擬退火的參數（範例值僅供示範）：評估次數上限、起始與結束溫度（成本單位，與長度權重同尺度）、亂數種子。
+/// 種子與 search.seed 分開：換順序搜尋的種子，不會改變單條佈線在等成本路徑之間的選擇。
+/// </summary>
+public sealed record AnnealingSettings(long MaxEvaluations, double InitialTemperature, double FinalTemperature, long Seed)
+{
+    public static AnnealingSettings Default { get; } = new(300, 2000, 10, 0);
 }
 
 /// <summary>元件放置偏好的方向：靠近起點或靠近終點。</summary>

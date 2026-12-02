@@ -57,6 +57,13 @@
                     @if (_routing != null) { <span> ｜ 格子 @Num(_routing.VoxelSizeMm) mm ｜ 種子 @_routing.Search.Seed</span> }
                 </p>
             }
+            <label>佈線順序
+                <select value="@_strategy" @onchange="e => _strategy = Enum.Parse<PlanStrategy>(e.Value?.ToString() ?? nameof(PlanStrategy.Given))" disabled="@_busy">
+                    <option value="@PlanStrategy.Given">場景給定的順序</option>
+                    <option value="@PlanStrategy.Exhaustive" disabled="@(_scene != null && _scene.Lines.Count > DashboardService.ExhaustiveMaxLines)">窮舉所有順序（最多 @DashboardService.ExhaustiveMaxLines 條）</option>
+                    <option value="@PlanStrategy.Annealing">模擬退火</option>
+                </select>
+            </label>
             <div class="buttons">
                 <button class="primary" @onclick="RunPlan" disabled="@(_busy || !CanRoute)">佈線</button>
                 <button @onclick="CheckManual" disabled="@(_busy || _scene == null || _rules == null || _scene.Pipes.Count == 0)">檢查人工管線</button>
@@ -259,6 +266,7 @@
     private readonly List<string> _errors = new();
     private readonly List<string> _warnings = new();
     private bool _busy;
+    private PlanStrategy _strategy = PlanStrategy.Given;
     private bool _showErrors = true, _showWarnings = true, _showPassed;
 
     private bool CanRoute => _scene != null && _rules != null && _routing != null && _scene.Lines.Count > 0;
@@ -379,13 +387,22 @@
         try
         {
             var sw = Stopwatch.StartNew();
-            var plan = await Task.Run(() => DashboardService.RunPlan(scene, rules, routing));
+            if (_strategy == PlanStrategy.Exhaustive && scene.Lines.Count > DashboardService.ExhaustiveMaxLines) _strategy = PlanStrategy.Annealing;
+            var strategy = _strategy;
+            var run = await Task.Run(() => DashboardService.RunPlan(scene, rules, routing, strategy));
+            var plan = run.Plan;
             sw.Stop();
             _plan = plan;
             _lineResults = plan.Results.ToArray();
             _report = plan.RuleReport;
             _reportTitle = "規則報告（佈線結果，含管對管）";
-            _source = $"依場景順序佈線，耗時 {sw.Elapsed.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture)} 秒（{_rulesFile}、{_routingFile}）";
+            string how = strategy switch
+            {
+                PlanStrategy.Exhaustive => $"窮舉 {run.Evaluations} 種順序",
+                PlanStrategy.Annealing => $"模擬退火（實際佈線 {run.Evaluations} 種順序）",
+                _ => "依場景順序佈線",
+            };
+            _source = $"{how}，耗時 {sw.Elapsed.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture)} 秒（{_rulesFile}、{_routingFile}）";
         }
         catch (Exception ex)
         {

@@ -12,7 +12,13 @@
     "seed": 0
   },
   "planning": {
-    "failurePenalty": 1000000
+    "failurePenalty": 1000000,
+    "annealing": {
+      "maxEvaluations": 300,
+      "initialTemperature": 2000,
+      "finalTemperature": 10,
+      "seed": 0
+    }
   },
   "componentPreferences": {
     "checkValve": {

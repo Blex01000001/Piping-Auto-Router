@@ -17,6 +17,17 @@ public sealed record Loaded<T>(T? Value, IReadOnlyList<string> Errors, IReadOnly
         new(r.Value, r.Errors.Select(i => i.ToString()).ToList(), r.Warnings.Select(i => i.ToString()).ToList());
 }
 
+/// <summary>佈線順序策略：場景給定的順序、窮舉（最多 7 條）、模擬退火（參數來自佈線設定的 planning.annealing）。</summary>
+public enum PlanStrategy
+{
+    Given,
+    Exhaustive,
+    Annealing,
+}
+
+/// <summary>整體佈線結果與實際佈線過的不同順序數。</summary>
+public sealed record PlanRun(PlanEvaluation Plan, int Evaluations);
+
 /// <summary>結果檔的種類，依檔名結尾判斷（見 samples/results 的命名）。</summary>
 public enum ResultFileKind
 {
@@ -64,11 +75,30 @@ public sealed class DashboardService
             ? Loaded<RoutingConfig>.From(RoutingConfigJson.Load(path))
             : Loaded<RoutingConfig>.Fail($"找不到佈線設定檔 {fileName}");
 
-    /// <summary>依場景給定的順序佈所有管線，並附上整體規則報告（含管對管檢查）。</summary>
-    public static PlanEvaluation RunPlan(SceneModel scene, RuleConfig rules, RoutingConfig routing)
+    /// <summary>窮舉策略的管線數上限（與 <see cref="ExhaustiveOrderStrategy"/> 的預設相同）。</summary>
+    public const int ExhaustiveMaxLines = 7;
+
+    /// <summary>
+    /// 依策略決定佈線順序並佈所有管線，附上整體規則報告（含管對管檢查）。
+    /// 做順序搜尋時關掉失敗診斷（每個順序都診斷太慢），選定順序後再用原設定重算一次，讓失敗的管線有診斷。
+    /// </summary>
+    public static PlanRun RunPlan(SceneModel scene, RuleConfig rules, RoutingConfig routing, PlanStrategy strategy)
     {
-        var planner = new RoutePlanner(scene, rules, routing);
-        return planner.AttachRuleReport(planner.Plan(new GivenOrderStrategy()));
+        IRouteOrderStrategy s = strategy switch
+        {
+            PlanStrategy.Exhaustive => new ExhaustiveOrderStrategy(ExhaustiveMaxLines),
+            PlanStrategy.Annealing => new AnnealingOrderStrategy(routing.Planning.Annealing),
+            _ => new GivenOrderStrategy(),
+        };
+        if (strategy == PlanStrategy.Given)
+        {
+            var direct = new RoutePlanner(scene, rules, routing);
+            return new PlanRun(direct.AttachRuleReport(direct.Plan(s)), direct.EvaluationCount);
+        }
+        var search = new RoutePlanner(scene, rules, routing with { DiagnoseOnFailure = false });
+        var chosen = search.Plan(s);
+        var final = new RoutePlanner(scene, rules, routing);
+        return new PlanRun(final.AttachRuleReport(final.Evaluate(chosen.Order)), search.EvaluationCount);
     }
 
     /// <summary>檢查場景裡的人工管線（scene.pipes）。</summary>

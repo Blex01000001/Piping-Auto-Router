@@ -44,6 +44,23 @@ public class RoutingConfigJsonTests
     }
 
     [Fact]
+    public void Annealing_ExampleValues_RoundTrip_AndAreOptional()
+    {
+        var c = RoutingConfigJson.Parse(ExampleText).ValueOrThrow();
+        Assert.Equal(new AnnealingSettings(300, 2000, 10, 0), c.Planning.Annealing);
+        Assert.Equal(c.Planning.Annealing, RoutingConfigJson.Parse(RoutingConfigJson.Serialize(c)).ValueOrThrow().Planning.Annealing);
+        var without = RoutingConfigJson.Parse(Mutate(ExampleText, ",\n    \"annealing\": {\n      \"maxEvaluations\": 300,\n      \"initialTemperature\": 2000,\n      \"finalTemperature\": 10,\n      \"seed\": 0\n    }", "")).ValueOrThrow();
+        Assert.Equal(AnnealingSettings.Default, without.Planning.Annealing);
+    }
+
+    [Theory]
+    [InlineData("\"maxEvaluations\": 300", "\"maxEvaluations\": 0", "planning.annealing.maxEvaluations")]
+    [InlineData("\"finalTemperature\": 10", "\"finalTemperature\": 0", "planning.annealing.finalTemperature")]
+    [InlineData("\"initialTemperature\": 2000", "\"initialTemperature\": 5", "planning.annealing.initialTemperature")]
+    public void Annealing_OutOfRange_IsReported(string from, string to, string path) =>
+        HasError(RoutingConfigJson.Parse(Mutate(ExampleText, from, to)), "OutOfRange", path);
+
+    [Fact]
     public void ComponentPreferences_ExampleValues_RoundTrip()
     {
         var c = RoutingConfigJson.Parse(ExampleText).ValueOrThrow();

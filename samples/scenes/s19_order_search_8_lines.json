@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "name": "s19 八條管線：窮舉做不到（8! = 40320），用模擬退火找順序（假資料）",
+  "isSynthetic": true,
+  "units": "mm",
+  "floorZ": 0,
+  "bounds": {
+    "min": [0, 0, 0],
+    "max": [4000, 2400, 700]
+  },
+  "obstacles": [
+    {
+      "id": "EQ-01",
+      "kind": "equipment",
+      "shape": {
+        "type": "box",
+        "min": [1600, 900, 0],
+        "max": [2400, 1500, 700]
+      }
+    }
+  ],
+  "serviceZones": [],
+  "lines": [
+    {
+      "id": "L-A",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [1850, 50, 350],
+        "direction": "+Y"
+      },
+      "end": {
+        "position": [650, 2350, 350],
+        "direction": "-Y"
+      },
+      "componentSequence": []
+    },
+    {
+      "id": "L-B",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [250, 50, 350],
+        "direction": "+Y"
+      },
+      "end": {
+        "position": [1450, 2350, 350],
+        "direction": "-Y"
+      },
+      "componentSequence": []
+    },
+    {
+      "id": "L-C",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [2250, 50, 350],
+        "direction": "+Y"
+      },
+      "end": {
+        "position": [1050, 2350, 350],
+        "direction": "-Y"
+      },
+      "componentSequence": []
+    },
+    {
+      "id": "L-D",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [50, 1850, 350],
+        "direction": "+X"
+      },
+      "end": {
+        "position": [3950, 250, 350],
+        "direction": "-X"
+      },
+      "componentSequence": []
+    },
+    {
+      "id": "L-E",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [50, 1050, 350],
+        "direction": "+X"
+      },
+      "end": {
+        "position": [3950, 1050, 350],
+        "direction": "-X"
+      },
+      "componentSequence": []
+    },
+    {
+      "id": "L-F",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [50, 1450, 350],
+        "direction": "+X"
+      },
+      "end": {
+        "position": [3950, 650, 350],
+        "direction": "-X"
+      },
+      "componentSequence": []
+    },
+    {
+      "id": "L-G",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [650, 50, 350],
+        "direction": "+Y"
+      },
+      "end": {
+        "position": [250, 2350, 350],
+        "direction": "-Y"
+      },
+      "componentSequence": []
+    },
+    {
+      "id": "L-H",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [50, 250, 350],
+        "direction": "+X"
+      },
+      "end": {
+        "position": [3950, 2250, 350],
+        "direction": "-X"
+      },
+      "componentSequence": []
+    }
+  ],
+  "pipes": []
+}

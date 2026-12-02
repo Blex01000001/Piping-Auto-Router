@@ -75,6 +75,15 @@ public class SampleResultsTests
     }
 
     [Fact]
+    public void Golden_Plan_S18_Annealing()
+    {
+        var planner = new RoutePlanner(LoadScene("s18_order_search_5_lines"), Example, Config);
+        var plan = planner.AttachRuleReport(planner.Plan(new AnnealingOrderStrategy(Config.Planning.Annealing)));
+        Assert.Equal(0, plan.FailedCount);
+        GoldenFiles.Match("s18_order_search_5_lines.plan.json", PlanJson.Serialize(plan));
+    }
+
+    [Fact]
     public void Golden_RuleReport_S15_ManualPipes()
     {
         var report = RuleChecker.Check(LoadScene("s15_manual_pipes"), Example);

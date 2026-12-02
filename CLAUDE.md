@@ -31,7 +31,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 |---|---|
 | `docs/TODO.md` | 目前狀態（待辦／已知問題／想法）；每次 commit 時同步更新 |
 | `config/rules.example.json` | 規則數值（範例）：淨距、最小直管、維修區策略、嚴重度、元件型錄 |
-| `config/routing.example.json` | 體素大小、成本權重、搜尋上限與種子、失敗懲罰、元件放置偏好、是否診斷 |
+| `config/routing.example.json` | 體素大小、成本權重、搜尋上限與種子、失敗懲罰與模擬退火參數、元件放置偏好、是否診斷 |
 | `samples/scenes/sNN_*.json` | 假場景；檔名前綴 sNN 被測試用來挑選／排除場景 |
 | `samples/results/*.json` | 範例輸出（給 Dashboard 開發直接讀取，同時是 golden 檔）：`*.route.json` 單條佈線結果、`*.plan.json`／`*.plan-failing.json` 多條管線整體結果、`*.rules.json` 人工管線的規則報告 |
 | `src/PipingRouter.Engine/Geometry/` | 向量、方塊、軸向圓柱、線段、膠囊體；`SegmentAabb`／`SegmentCylinder`／`SegmentSegment` 距離與相交；`ShapeDistance`（體素化用）、`ShapeOverlap`（手輪淨空用） |
@@ -40,7 +40,8 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 | `src/PipingRouter.Engine/Routing/Voxelizer.cs`、`VoxelGrid.cs` | 保守式體素化、格子（旗標、吸附、Clone、StampCapsule） |
 | `src/PipingRouter.Engine/Routing/AStarRouter.cs` | 單條管線軸向 A*（成本、啟發函數 `DistanceField`／`MinRemainingBends`、最小直管、接口方向、種子與最佳平台、同格子的失敗診斷） |
 | `src/PipingRouter.Engine/Routing/LineRouter.cs` | 一條管線的完整流程（建格子 → A* → 需重新體素化的診斷）、`RouteAndCheck`、`RouteAlternatives` |
-| `src/PipingRouter.Engine/Routing/RoutePlanner.cs`、`RoutePlan.cs`、`IRouteOrderStrategy.cs` | 多條管線依序佈線、整體評估（Score）、順序策略 |
+| `src/PipingRouter.Engine/Routing/RoutePlanner.cs`、`RoutePlan.cs`、`IRouteOrderStrategy.cs` | 多條管線依序佈線、整體評估（Score）、順序策略（給定／固定／窮舉） |
+| `src/PipingRouter.Engine/Routing/AnnealingOrderStrategy.cs`、`DeterministicRandom.cs` | 模擬退火順序搜尋、由種子決定的亂數（splitmix64） |
 | `src/PipingRouter.Engine/Routing/RouteResult.cs`、`RouteConstraints.cs`、`RoutingConfig.cs` | 佈線結果／失敗／診斷模型（含放置的元件）、規則約束（含元件型錄、`ComponentSite`）、佈線設定模型 |
 | `src/PipingRouter.Engine/Routing/ComponentPlan.cs` | 元件序列換算成搜尋的格數需求（事件間距離、手輪） |
 | `src/PipingRouter.Engine/Routing/StateLayout.cs`、`DirectionSet.cs`、`StateStore.cs` | 搜尋狀態編碼（含預留的元件序列維度）、方向表、狀態儲存 |
@@ -115,9 +116,13 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   Clone 出來，蓋上前面「成功」的管線（VoxelGrid.StampCapsule，邊距 = 兩管半徑和 + 管間最小淨距；旗標 OtherPipe），
   再交給 IRouter。PlanEvaluation.Score = 成功管線成本總和 + 失敗條數 × 失敗懲罰（設定檔 planning.failurePenalty，範例值 1,000,000，
   ×1000 定點）——懲罰要大到「少失敗」永遠優先於「少成本」，太小時失敗一條反而比繞路便宜（有測試示範）。
-  順序由 IRouteOrderStrategy.Choose(lineCount, evaluate) 決定（內建：GivenOrder／FixedOrder／ExhaustiveOrder；
+  順序由 IRouteOrderStrategy.Choose(lineCount, evaluate) 決定（內建：GivenOrder／FixedOrder／ExhaustiveOrder／AnnealingOrder；
   新策略只要實作這個介面，Router 與 Planner 都不用改）。Evaluate 對同一順序有快取；Results[i] 對應 scene.Lines[i]。
   Planner 不是執行緒安全的。第一條佈線的管線不受影響，後面的管線成本只會不減（只多了限制）。
+- 模擬退火（Routing/AnnealingOrderStrategy，參數 planning.annealing）：從給定順序出發，鄰居 = 交換兩條或把一條移到別的位置；
+  變好或相同就接受、變差 Δ 以 exp(−Δ/T) 接受；T 從 initialTemperature 等比降到 finalTemperature（成本單位，比較時 ×1000）；
+  呼叫 evaluate 恰好 maxEvaluations 次（含起點），回傳看過 Score 最小的順序。亂數只來自 `DeterministicRandom(planning.annealing.seed)`，
+  與 search.seed 無關。s18（5 條）測試要求與窮舉同分；s19（8 條）只要求比給定順序好且可重現。
 - 元件序列（LineRequest.ComponentSequence，沿流向）：佈線器把元件放在格子中心、直管段內部（放下後沿原方向前進一步，所以不在起點、
   終點或彎頭頂點）。事件（起點、彎頭、元件、終點）之間的格數需求（`ComponentPlan`，向上取整且至少 1）：起點／彎頭→元件 h+上游、
   元件→元件 h1+h2+max(下游1, 上游2)、元件→終點 h+下游、元件→彎頭 max(h+下游, 最小直管)（保守）、彎頭→彎頭 最小直管；
@@ -140,7 +145,8 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   （`GivenOrderStrategy`）＋ `AttachRuleReport`，在 `Task.Run` 裡執行；「檢查人工管線」= `RuleChecker.Check(scene, rules)`；
   「開啟既有結果」依檔名結尾判斷種類（`.route.json`／`.plan*.json`／`.rules.json`），場景取結果檔名第一個「.」之前 + `.json`。
   換場景或設定會清掉舊結果。佈線結果的元件（`RouteResult.Components`）與人工管線的元件用同一套顯示，屬於該佈線需求的群組。3D 只標示違規（error 紅、warning 橘），點規則報告的一列會把視角中心移到該位置。
-  Dashboard 不做任何判斷，所有數字都來自 Engine；耗時（Stopwatch）只在 Dashboard 顯示，不進 Engine 或 JSON。
+  佈線順序可選「場景給定／窮舉（≤ 7 條）／模擬退火」；做順序搜尋時關掉失敗診斷，選定順序後再用原設定重算一次（失敗的管線才有診斷），
+  並顯示實際佈線過的順序數。Dashboard 不做任何判斷，所有數字都來自 Engine；耗時（Stopwatch）只在 Dashboard 顯示，不進 Engine 或 JSON。
   3D 物件都帶 `Groups`（顯示開關：圖層 `layer:*`、佈線需求 `line:{id}`、人工管線 `pipe:{id}`，任一群組隱藏就隱藏）與 `Info`
   （點選時顯示的文字，由 `ViewBuilder` 組好，JS 只負責顯示）。點選優先度：吸附誤差 ＞ 一般物件 ＞ 區域類（維修區、手輪淨空區）。
   手輪淨空區的位置照 `RuleChecker.Handwheel` 的定義（圓柱沿 Z、以手輪中心為高度中點；方塊以手輪中心為中心）；
@@ -181,6 +187,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 規則報告 JSON 的數值四捨五入到 1e-6 mm — 報告給人看，不讓 1e-12 的數值雜訊進檔案 — 不要在 `RuleChecker` 本身做四捨五入（判斷要用原值）。
 - Three.js 以固定版本檔案放在 `wwwroot/lib/three/`、用 import map 載入 — 使用者決定：不引入 npm／LibMan 等建置工具、離線可用 — 不要改成 CDN 或 npm；升級時整批替換檔案並更新本檔版本號。
 - Dashboard 第一版不寫自動化測試，改用建置 + Playwright 截圖人工檢查 — 使用者決定（Tests 只參考 Engine、不加 bUnit）— 要加測試先討論另開測試專案。
+- 順序搜尋先做模擬退火，種子獨立（planning.annealing.seed），PlanJson 不記錄策略與評估次數 — 使用者決定 — 不要共用 search.seed，也不要把策略資訊塞進 PlanJson 而不先討論。
 - 搜尋狀態一律經 `StateLayout` 編碼、方向一律經 `DirectionSet` — 元件序列與 45 度只需擴充這兩處 — 不要在 `AStarRouter` 寫死方向數或狀態公式。
 - 元件放置是「放下並沿原方向前進一步」的轉移，元件→彎頭用 max(h+下游, 最小直管) — 使用者決定（保守）：精確計算要多一個「距上一個彎頭」的計數，狀態數再乘十幾倍 —
   不要改成精確版本而不先討論；也不要讓元件放在彎頭頂點或端點。
@@ -191,7 +198,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 ## 設計規範
 寫新程式時要遵守、但不容易從現有程式碼一眼看出的慣例。
 
-- 確定性：Engine 內不用 `System.Random`、時間或 GUID；需要「隨機」時用由種子決定的雜湊（`AStarRouter.Tie` 的 splitmix64）。輸出的集合要有固定順序（`SortedDictionary`、`OrderBy(..., StringComparer.Ordinal)`），不要依賴 `Dictionary` 的列舉順序。
+- 確定性：Engine 內不用 `System.Random`、時間或 GUID；需要「隨機」時用由種子決定的雜湊（`AStarRouter.Tie` 的 splitmix64）或 `DeterministicRandom`。輸出的集合要有固定順序（`SortedDictionary`、`OrderBy(..., StringComparer.Ordinal)`），不要依賴 `Dictionary` 的列舉順序。
 - 字串比較一律 `StringComparison.Ordinal`／`StringComparer.Ordinal`（`InvariantGlobalization` 已開啟），數字輸出一律 `CultureInfo.InvariantCulture`。
 - 浮點比較：與限值比較時用設定檔的 `EpsilonMm`（剛好等於算通過）；把 mm 換成格數時用 `Math.Ceiling(x - 1e-9)` 之類的寫法擋掉浮點誤差（`0.3 / 0.1 = 3.0000000000000004`）。
 - 使用者看得到的訊息、程式註解用繁體中文；識別字、檔名、commit 訊息用英文。
@@ -216,6 +223,8 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - `RouteConstraints.MinStraightCells`、`Voxelizer.Dim` 的 `- 1e-9` — 看起來像魔術數字 — 擋浮點誤差，拿掉會讓 0.3／0.1 變成 4 格。
 - `RuleReportJson` 的四捨五入 — 記憶體中的 `RuleCheckResult` 沒有四捨五入 — 比較序列化前後的數值要用容差；不要把四捨五入搬進 `RuleChecker`。
 - `RouteResultJson`／`PlanJson`／`RuleReportJson` 的欄位順序與明確的 `null` — 看起來可以省略 — golden 檔逐位元比對，Dashboard 也依賴固定的形狀；改了要重產 golden 並先問使用者。
+- `s18`／`s19` 是用程式產生後匯出的場景（接口間隔 400 mm、z = 350、中央一台設備）— 看起來很隨機 — 測試依賴「給定順序失敗 2／5 條、最佳順序 0 條」，改了要重新確認。
+- `AnnealingOrderStrategyTests` 的陷阱地形與高溫隨機漫步測試 — 看起來很刻意 — 是為了抓「不接受變差」與「回傳最後而非最佳」這兩種錯（變異檢查確認過，平順地形抓不到）。
 - `samples/scenes/` 的數字（例如 `s08b` 的 Y 方向只有 4 格寬、`s11` 的縫隙剛好 400、`s13` 的塔槽軸心在 y=2050）— 看起來很隨意 — 都是為了讓測試的手算期望值成立，改了會讓多個測試失敗。
 - `SampleFilesTests` — 每個場景檔必須「零警告」— 新場景的 `floorZ` 要在 bounds 的 Z 區間內、形狀不可超出 bounds。
 - `DeterminismTests`、`RouteAndCheckTests`、`SeedAndAlternativesTests` 依檔名前綴排除 `s09`／`s15`、`s14` 改用 200 mm 格子 — 是為了控制測試時間 — 新增很重的場景時照同樣方式處理。
