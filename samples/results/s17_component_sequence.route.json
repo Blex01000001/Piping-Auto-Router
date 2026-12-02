@@ -1,0 +1,306 @@
+{
+  "schemaVersion": 1,
+  "lineId": "L-001",
+  "status": "Success",
+  "failure": null,
+  "polyline": [
+    [250, 350, 1050],
+    [4750, 350, 1050]
+  ],
+  "cells": [
+    [2, 3, 10],
+    [3, 3, 10],
+    [4, 3, 10],
+    [5, 3, 10],
+    [6, 3, 10],
+    [7, 3, 10],
+    [8, 3, 10],
+    [9, 3, 10],
+    [10, 3, 10],
+    [11, 3, 10],
+    [12, 3, 10],
+    [13, 3, 10],
+    [14, 3, 10],
+    [15, 3, 10],
+    [16, 3, 10],
+    [17, 3, 10],
+    [18, 3, 10],
+    [19, 3, 10],
+    [20, 3, 10],
+    [21, 3, 10],
+    [22, 3, 10],
+    [23, 3, 10],
+    [24, 3, 10],
+    [25, 3, 10],
+    [26, 3, 10],
+    [27, 3, 10],
+    [28, 3, 10],
+    [29, 3, 10],
+    [30, 3, 10],
+    [31, 3, 10],
+    [32, 3, 10],
+    [33, 3, 10],
+    [34, 3, 10],
+    [35, 3, 10],
+    [36, 3, 10],
+    [37, 3, 10],
+    [38, 3, 10],
+    [39, 3, 10],
+    [40, 3, 10],
+    [41, 3, 10],
+    [42, 3, 10],
+    [43, 3, 10],
+    [44, 3, 10],
+    [45, 3, 10],
+    [46, 3, 10],
+    [47, 3, 10]
+  ],
+  "metrics": {
+    "lengthMm": 4500,
+    "bendCount": 0,
+    "cost": {
+      "length": 4500000,
+      "bend": 0,
+      "zone": 0,
+      "total": 4500000
+    }
+  },
+  "gridSnap": {
+    "startPort": [250, 350, 1050],
+    "startCell": [2, 3, 10],
+    "startOffsetMm": 0,
+    "endPort": [4750, 350, 1050],
+    "endCell": [47, 3, 10],
+    "endOffsetMm": 0
+  },
+  "warnings": [],
+  "components": [
+    {
+      "id": "L-001-C1",
+      "type": "checkValve",
+      "alongPolyline": {
+        "segmentIndex": 0,
+        "distanceFromStartMm": 900
+      }
+    },
+    {
+      "id": "L-001-C2",
+      "type": "handValve",
+      "alongPolyline": {
+        "segmentIndex": 0,
+        "distanceFromStartMm": 1200
+      }
+    },
+    {
+      "id": "L-001-C3",
+      "type": "flowMeter",
+      "alongPolyline": {
+        "segmentIndex": 0,
+        "distanceFromStartMm": 2600
+      }
+    },
+    {
+      "id": "L-001-C4",
+      "type": "controlValve",
+      "alongPolyline": {
+        "segmentIndex": 0,
+        "distanceFromStartMm": 3600
+      }
+    },
+    {
+      "id": "L-001-C5",
+      "type": "handValve",
+      "alongPolyline": {
+        "segmentIndex": 0,
+        "distanceFromStartMm": 4300
+      }
+    }
+  ],
+  "search": {
+    "expanded": 1099,
+    "seed": 0,
+    "voxelSizeMm": 100,
+    "minStraightCells": 3
+  },
+  "ruleReport": {
+    "errorCount": 0,
+    "warningCount": 0,
+    "results": [
+      {
+        "ruleId": "ComponentStraightRun",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-001",
+          "L-001-C1"
+        ],
+        "location": [637.5, 350, 1050],
+        "measured": 775,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "元件 L-001-C1（checkValve）上游直管段符合：775 mm ≥ 0 mm（0D）"
+      },
+      {
+        "ruleId": "ComponentStraightRun",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-001",
+          "L-001-C1",
+          "L-001-C2"
+        ],
+        "location": [1287.5, 350, 1050],
+        "measured": 25,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "元件 L-001-C1（checkValve）下游直管段符合：25 mm ≥ 0 mm（0D）"
+      },
+      {
+        "ruleId": "HandwheelHeight",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-001",
+          "L-001-C2"
+        ],
+        "location": [1450, 350, 1300],
+        "measured": 1300,
+        "limit": {
+          "min": 900,
+          "max": 1500
+        },
+        "unit": "mm",
+        "message": "元件 L-001-C2 手輪中心離地 1300 mm，在範圍 900–1500 mm 內"
+      },
+      {
+        "ruleId": "HandwheelClearance",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-001",
+          "L-001-C2"
+        ],
+        "location": [1450, 350, 1300],
+        "measured": 0,
+        "limit": {
+          "min": null,
+          "max": 0
+        },
+        "unit": "個",
+        "message": "元件 L-001-C2 手輪淨空區內無侵入物件"
+      },
+      {
+        "ruleId": "FlowMeterStraightRun",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-001",
+          "L-001-C3",
+          "L-001-C2"
+        ],
+        "location": [2125, 350, 1050],
+        "measured": 1050,
+        "limit": {
+          "min": 1000,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "元件 L-001-C3（flowMeter）上游直管段符合：1050 mm ≥ 1000 mm（10D）"
+      },
+      {
+        "ruleId": "FlowMeterStraightRun",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-001",
+          "L-001-C3",
+          "L-001-C4"
+        ],
+        "location": [3325, 350, 1050],
+        "measured": 550,
+        "limit": {
+          "min": 500,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "元件 L-001-C3（flowMeter）下游直管段符合：550 mm ≥ 500 mm（5D）"
+      },
+      {
+        "ruleId": "ControlValveStraightRun",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-001",
+          "L-001-C4",
+          "L-001-C3"
+        ],
+        "location": [3325, 350, 1050],
+        "measured": 550,
+        "limit": {
+          "min": 200,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "元件 L-001-C4（controlValve）上游直管段符合：550 mm ≥ 200 mm（2D）"
+      },
+      {
+        "ruleId": "ControlValveStraightRun",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-001",
+          "L-001-C4",
+          "L-001-C5"
+        ],
+        "location": [4250, 350, 1050],
+        "measured": 300,
+        "limit": {
+          "min": 300,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "元件 L-001-C4（controlValve）下游直管段符合：300 mm ≥ 300 mm（3D）"
+      },
+      {
+        "ruleId": "HandwheelHeight",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-001",
+          "L-001-C5"
+        ],
+        "location": [4550, 350, 1300],
+        "measured": 1300,
+        "limit": {
+          "min": 900,
+          "max": 1500
+        },
+        "unit": "mm",
+        "message": "元件 L-001-C5 手輪中心離地 1300 mm，在範圍 900–1500 mm 內"
+      },
+      {
+        "ruleId": "HandwheelClearance",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-001",
+          "L-001-C5"
+        ],
+        "location": [4550, 350, 1300],
+        "measured": 0,
+        "limit": {
+          "min": null,
+          "max": 0
+        },
+        "unit": "個",
+        "message": "元件 L-001-C5 手輪淨空區內無侵入物件"
+      }
+    ]
+  }
+}

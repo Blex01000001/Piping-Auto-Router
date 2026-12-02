@@ -44,6 +44,7 @@ public static class ViewBuilder
         var zones = scene.ServiceZones.Select(z => new ViewBox(z.Id, z.Kind.ToString(), A(z.Box.Min), A(z.Box.Max), zoneGroups,
             new[] { $"{(z.Kind == ServiceZoneKind.Maintenance ? "維修區" : "操作區")} {z.Id}" }.Concat(BoxInfo(z.Box)).ToArray())).ToList();
 
+        var components = new List<ViewComponent>();
         var ports = new List<ViewPort>();
         var pipes = new List<ViewPipe>();
         var snaps = new List<ViewSnap>();
@@ -67,9 +68,16 @@ public static class ViewBuilder
                 info.Add($"成本 {N((double)m.Cost.Total / CostUnits.Scale)}（長度 {N((double)m.Cost.Length / CostUnits.Scale)}、彎頭 {N((double)m.Cost.Bend / CostUnits.Scale)}、區域 {N((double)m.Cost.Zone / CostUnits.Scale)}）");
             }
             info.Add($"折線 {result.Polyline.Count} 點、格子 {N(result.Search.VoxelSizeMm)} mm、種子 {result.Search.Seed}");
+            if (result.Components.Count > 0)
+                info.Add($"元件 {result.Components.Count} 個：{string.Join(" → ", result.Components.Select(c => c.Type))}");
             foreach (var w in result.Warnings) info.Add($"⚠ {w.Code}：{w.Message}");
             pipes.Add(new ViewPipe(line.Id, "routed", i, line.OuterDiameterMm / 2, line.CollisionRadiusMm,
                 result.Polyline.Select(A).ToArray(), lineGroups, info.ToArray()));
+
+            // 佈線放置的元件：與人工管線的元件用同一套顯示（屬於這條佈線需求的群組）
+            var routedPipe = new PipeDef(line.Id, null, line.OuterDiameterMm, line.InsulationThicknessMm, result.Polyline, result.Components);
+            foreach (var comp in result.Components)
+                AddComponent(routedPipe, comp, rules, lineGroups, components, boxes, cylinders);
 
             // 折線端點就是吸附後的格子中心（約定：折線一律取格子中心）
             if (result.Snap is { } snap)
@@ -80,7 +88,6 @@ public static class ViewBuilder
             }
         }
 
-        var components = new List<ViewComponent>();
         for (int i = 0; i < scene.Pipes.Count; i++)
         {
             var pipe = scene.Pipes[i];
@@ -127,8 +134,7 @@ public static class ViewBuilder
 
     /// <summary>
     /// 元件位置 = 第 SegmentIndex 段起點沿線段方向 DistanceFromStartMm；索引不合法時略過（場景讀入時已驗證過，這裡只是防禦）。
-    /// 手輪中心與淨空區的位置照規則檢查器（RuleChecker.Handwheel）的定義：
-    /// 中心 = 元件中心 + 型錄的世界座標偏移；圓柱淨空區沿 Z、以手輪中心為高度中點；方塊淨空區以手輪中心為中心。
+    /// 手輪中心與淨空區一律經 HandwheelGeometry（與規則檢查器、佈線器同一份定義）。
     /// </summary>
     private static void AddComponent(PipeDef pipe, PlacedComponent comp, RuleConfig? rules, string[] groups,
         List<ViewComponent> components, List<ViewBox> boxes, List<ViewCylinder> cylinders)
@@ -163,25 +169,18 @@ public static class ViewBuilder
             }
             else
             {
-                var wc = center + hw.CenterOffsetFromAxisMm;
+                var wc = HandwheelGeometry.Center(center, hw);
                 wheel = A(wc);
                 info.Add($"手輪中心：{P(wc)}");
                 string[] zoneGroups = groups.Append(ViewGroups.HandwheelZones).ToArray();
                 string title = $"手輪淨空區：元件 {comp.Id}（管線 {pipe.Id}）";
-                switch (hw.ClearanceZone)
-                {
-                    case CylinderClearanceZone cz:
-                        var cyl = new AxisCylinder(wc.With(Axis.Z, wc.Z - cz.HeightMm / 2), cz.RadiusMm, cz.HeightMm, Axis.Z);
-                        cylinders.Add(new ViewCylinder(comp.Id + ":zone", "HandwheelZone", A(cyl.BaseCenter), cyl.Radius, cyl.Height,
-                            "Z", zoneGroups, new[] { title }.Concat(CylinderInfo(cyl)).ToArray()));
-                        break;
-                    case BoxClearanceZone bz:
-                        var half = bz.SizeMm * 0.5;
-                        var box = new Aabb(wc - half, wc + half);
-                        boxes.Add(new ViewBox(comp.Id + ":zone", "HandwheelZone", A(box.Min), A(box.Max), zoneGroups,
-                            new[] { title }.Concat(BoxInfo(box)).ToArray()));
-                        break;
-                }
+                var (zoneBox, zoneCyl) = HandwheelGeometry.Zone(wc, hw.ClearanceZone);
+                if (zoneCyl is { } cyl)
+                    cylinders.Add(new ViewCylinder(comp.Id + ":zone", "HandwheelZone", A(cyl.BaseCenter), cyl.Radius, cyl.Height,
+                        cyl.Axis.ToString(), zoneGroups, new[] { title }.Concat(CylinderInfo(cyl)).ToArray()));
+                if (zoneBox is { } box)
+                    boxes.Add(new ViewBox(comp.Id + ":zone", "HandwheelZone", A(box.Min), A(box.Max), zoneGroups,
+                        new[] { title }.Concat(BoxInfo(box)).ToArray()));
             }
         }
 

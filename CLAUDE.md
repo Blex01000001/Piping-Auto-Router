@@ -102,8 +102,9 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   所以同一輸入兩次佈線的輸出逐位元相同；成本是 ×1000 定點整數。Dashboard 讀的就是這個格式。
   確定性測試涵蓋：每個樣本場景連跑兩次、與執行順序無關、多執行緒平行、golden 檔（samples/results/*.json）。
   有意改變輸出格式或演算法結果時，用 `UPDATE_GOLDEN=1 dotnet test --filter Golden_` 重新產生，**務必檢視 git diff 再提交**。
+  `components`：依元件序列放置的元件（格式同場景人工管線的元件：id、type、alongPolyline；沒有元件時為空陣列，舊檔沒有此欄位讀成空）。
   結果可內嵌規則報告：`ruleReport`（選填；LineRouter.RouteAndCheck 或 RouteResult.WithRuleReport 產生，失敗的結果沒有）。
-  只檢查這一條管線對障礙物／維修區／最小直管，不含 scene.Pipes（佈線也沒把它們當障礙）。
+  只檢查這一條管線（含它的元件）對障礙物／維修區／最小直管／元件規則，不含 scene.Pipes（佈線也沒把它們當障礙）。
   規則報告 JSON（Io/RuleReportJson，讀寫皆有）完整保留每筆檢查結果的所有欄位並附 errorCount／warningCount；
   量測值、限值、位置輸出時四捨五入到 1e-6 mm（避免精確公式的 1e-12 雜訊進檔案），輸出解析後再輸出逐位元相同。
   多條管線整體結果的 JSON（Io/PlanJson）：order／failedCount／routeCost／penaltyCost／score／results（依場景順序，內嵌佈線結果）／
@@ -131,7 +132,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - Dashboard（src/PipingRouter.Dashboard）：只有一個頁面（`/`，InteractiveServer、不預先轉譯）。「佈線」= `RoutePlanner` 依場景順序
   （`GivenOrderStrategy`）＋ `AttachRuleReport`，在 `Task.Run` 裡執行；「檢查人工管線」= `RuleChecker.Check(scene, rules)`；
   「開啟既有結果」依檔名結尾判斷種類（`.route.json`／`.plan*.json`／`.rules.json`），場景取結果檔名第一個「.」之前 + `.json`。
-  換場景或設定會清掉舊結果。3D 只標示違規（error 紅、warning 橘），點規則報告的一列會把視角中心移到該位置。
+  換場景或設定會清掉舊結果。佈線結果的元件（`RouteResult.Components`）與人工管線的元件用同一套顯示，屬於該佈線需求的群組。3D 只標示違規（error 紅、warning 橘），點規則報告的一列會把視角中心移到該位置。
   Dashboard 不做任何判斷，所有數字都來自 Engine；耗時（Stopwatch）只在 Dashboard 顯示，不進 Engine 或 JSON。
   3D 物件都帶 `Groups`（顯示開關：圖層 `layer:*`、佈線需求 `line:{id}`、人工管線 `pipe:{id}`，任一群組隱藏就隱藏）與 `Info`
   （點選時顯示的文字，由 `ViewBuilder` 組好，JS 只負責顯示）。點選優先度：吸附誤差 ＞ 一般物件 ＞ 區域類（維修區、手輪淨空區）。

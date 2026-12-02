@@ -31,6 +31,27 @@ public class SampleResultsTests
         GoldenFiles.Match("s12b_gap_grid_conservative.route.json", RouteChecked("s12b_gap_grid_conservative"));
 
     [Fact]
+    public void Golden_Route_S17_ComponentSequence()
+    {
+        // 直線 45 格（4500 mm、0 彎頭）；5 個元件依序需要 2 + 3 + 14 + 10 + 7 格、最後手閥到終點 2 格，共 38 ≤ 45
+        var s = LoadScene("s17_component_sequence");
+        var r = LineRouter.RouteAndCheck(s, s.Lines[0], Example, Config);
+        Assert.Equal(Units(4500, 0), r.Metrics!.Cost.Total);
+        Assert.Equal(s.Lines[0].ComponentSequence, r.Components.Select(c => c.Type));
+        Assert.Empty(r.RuleReport!.Violations);
+        GoldenFiles.Match("s17_component_sequence.route.json", RouteResultJson.Serialize(r));
+    }
+
+    [Fact]
+    public void Golden_Route_S17b_HandwheelTooLow()
+    {
+        var s = LoadScene("s17b_handwheel_too_low");
+        var r = LineRouter.RouteAndCheck(s, s.Lines[0], Example, Config);
+        Assert.Equal("放寬以下任一項即可找到路徑：手輪條件。", r.Failure!.Diagnosis!.Summary);
+        GoldenFiles.Match("s17b_handwheel_too_low.route.json", RouteResultJson.Serialize(r));
+    }
+
+    [Fact]
     public void Golden_Plan_S16_BestOrder()
     {
         var planner = new RoutePlanner(LoadScene("s16_route_order"), Example, Config);

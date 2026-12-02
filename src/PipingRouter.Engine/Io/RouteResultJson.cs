@@ -6,7 +6,9 @@ namespace PipingRouter.Engine.Io;
 /// <summary>
 /// 佈線結果的 JSON 讀寫。輸出是確定的（欄位順序固定、數字用最短可還原格式、不含耗時），
 /// 同一輸入兩次佈線的輸出逐位元相同；Dashboard 也讀這個格式。
-/// 欄位：schemaVersion、lineId、status、failure（含 diagnosis）、polyline、cells、metrics、gridSnap、warnings、search、
+/// 欄位：schemaVersion、lineId、status、failure（含 diagnosis）、polyline、cells、metrics、gridSnap、warnings、
+/// components（依元件序列放置的元件，格式與場景人工管線的元件相同：id、type、alongPolyline{segmentIndex, distanceFromStartMm}；
+/// 沒有元件時為空陣列；舊檔沒有這個欄位時讀成空陣列）、search、
 /// ruleReport（選填；null 表示沒有做規則檢查或佈線失敗；舊檔沒有這個欄位也能讀，schemaVersion 維持 1）。
 /// 成本是 ×1000 定點整數（見 <see cref="CostUnits.Scale"/>）。
 /// </summary>
@@ -56,6 +58,12 @@ public static class RouteResultJson
                 .Add("endCell", Cell(r.Snap.EndCell))
                 .Add("endOffsetMm", r.Snap.EndOffsetMm))
             .Add("warnings", Arr(r.Warnings.Select(w => (object?)new JObj().Add("code", w.Code).Add("message", w.Message))))
+            .Add("components", Arr(r.Components.Select(c => (object?)new JObj()
+                .Add("id", c.Id)
+                .Add("type", c.Type)
+                .Add("alongPolyline", new JObj()
+                    .Add("segmentIndex", c.SegmentIndex)
+                    .Add("distanceFromStartMm", c.DistanceFromStartMm)))))
             .Add("search", new JObj()
                 .Add("expanded", r.Search.Expanded)
                 .Add("seed", r.Search.Seed)
@@ -152,6 +160,22 @@ public static class RouteResultJson
         foreach (var w in root.ObjArray("warnings", false))
             warnings.Add(new RouteWarning(w.ReqStr("code"), w.ReqStr("message")));
 
+        var components = new List<Scene.PlacedComponent>();
+        foreach (var c in root.ObjArray("components", false))
+        {
+            string cid = c.ReqStr("id");
+            string type = c.ReqStr("type");
+            var along = c.Obj("alongPolyline", true);
+            if (along == null) continue;
+            int seg = along.ReqInt("segmentIndex");
+            double dist = along.ReqNum("distanceFromStartMm");
+            if (polyline.Count >= 2 && (seg < 0 || seg > polyline.Count - 2))
+                along.Error("segmentIndex", "OutOfRange", $"segmentIndex 必須在 0..{polyline.Count - 2}");
+            else if (polyline.Count >= 2 && (dist < 0 || dist > polyline[seg].DistanceTo(polyline[seg + 1]) + 1e-6))
+                along.Error("distanceFromStartMm", "OutOfRange", "距離必須在該段長度之內");
+            components.Add(new Scene.PlacedComponent(cid, type, seg, dist));
+        }
+
         RouteSearchInfo search = new(0, 0, 0);
         var sr = root.Obj("search", true);
         if (sr != null)
@@ -175,11 +199,13 @@ public static class RouteResultJson
             if (polyline.Count > 0) root.Error("polyline", "InvalidValue", "status 為 NoPath 時折線必須為空");
             if (metrics != null) root.Error("metrics", "InvalidValue", "status 為 NoPath 時不應有 metrics");
             if (ruleReport != null) root.Error("ruleReport", "InvalidValue", "status 為 NoPath 時不應有 ruleReport（沒有折線可檢查）");
+            if (components.Count > 0) root.Error("components", "InvalidValue", "status 為 NoPath 時不應有 components");
         }
 
         return new RouteResult(lineId, status, failure, polyline, cells, metrics, snap, search)
         {
             Warnings = warnings,
+            Components = components,
             RuleReport = ruleReport,
         };
     }

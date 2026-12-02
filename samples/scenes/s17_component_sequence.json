@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "name": "s17 元件序列：逆止閥 → 手閥 → 流量計 → 控制閥 → 手閥（假資料）",
+  "isSynthetic": true,
+  "units": "mm",
+  "floorZ": 0,
+  "bounds": {
+    "min": [0, 0, 0],
+    "max": [5000, 700, 1500]
+  },
+  "obstacles": [],
+  "serviceZones": [],
+  "lines": [
+    {
+      "id": "L-001",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [250, 350, 1050],
+        "direction": "+X"
+      },
+      "end": {
+        "position": [4750, 350, 1050],
+        "direction": "-X"
+      },
+      "componentSequence": ["checkValve", "handValve", "flowMeter", "controlValve", "handValve"]
+    }
+  ],
+  "pipes": []
+}
