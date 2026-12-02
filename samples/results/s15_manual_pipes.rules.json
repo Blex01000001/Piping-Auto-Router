@@ -89,6 +89,24 @@
       "message": "元件 HV-OK 手輪淨空區內無侵入物件"
     },
     {
+      "ruleId": "ComponentBody",
+      "isViolation": false,
+      "severity": "error",
+      "objectIds": [
+        "P-OK",
+        "HV-OK",
+        "P-HEIGHT"
+      ],
+      "location": [2500, 1000, 1200],
+      "measured": 855.538514,
+      "limit": {
+        "min": 100,
+        "max": null
+      },
+      "unit": "mm",
+      "message": "管線 P-OK 的元件本體淨距符合（最緊為 HV-OK 對 P-HEIGHT，855.539 mm ≥ 100 mm）"
+    },
+    {
       "ruleId": "Collision",
       "isViolation": false,
       "severity": "error",
@@ -172,6 +190,24 @@
       },
       "unit": "個",
       "message": "元件 HV-HI 手輪淨空區內無侵入物件"
+    },
+    {
+      "ruleId": "ComponentBody",
+      "isViolation": false,
+      "severity": "error",
+      "objectIds": [
+        "P-HEIGHT",
+        "HV-HI",
+        "P-OK"
+      ],
+      "location": [2000, 2000, 1400],
+      "measured": 855.538514,
+      "limit": {
+        "min": 100,
+        "max": null
+      },
+      "unit": "mm",
+      "message": "管線 P-HEIGHT 的元件本體淨距符合（最緊為 HV-HI 對 P-OK，855.539 mm ≥ 100 mm）"
     },
     {
       "ruleId": "MinClearance",
@@ -460,6 +496,24 @@
       },
       "unit": "mm",
       "message": "元件 FM-1（flowMeter）下游直管段符合：2000 mm ≥ 500 mm（5D）"
+    },
+    {
+      "ruleId": "ComponentBody",
+      "isViolation": false,
+      "severity": "error",
+      "objectIds": [
+        "P-FLOW",
+        "FM-1",
+        "P-BENDS"
+      ],
+      "location": [1300, 7000, 1500],
+      "measured": 790.386816,
+      "limit": {
+        "min": 100,
+        "max": null
+      },
+      "unit": "mm",
+      "message": "管線 P-FLOW 的元件本體淨距符合（最緊為 FM-1 對 P-BENDS，790.387 mm ≥ 100 mm）"
     },
     {
       "ruleId": "Collision",

@@ -207,7 +207,8 @@ internal static class RouteTestKit
     /// 規格：元件中心在格子中心、在直管段內部（放下後沿原方向前進一步）；相鄰事件（起點、彎頭、元件、終點）之間的格數需求：
     /// 起點／彎頭→元件 ceil(h+上游)、元件→元件 ceil(h1+h2+max(下游1, 上游2))、元件→終點 ceil(h+下游)、
     /// 元件→彎頭 max(ceil(h+下游), 最小直管格數)、彎頭→彎頭 最小直管格數（皆至少 1）；手輪元件只能在水平段，
-    /// 高度與淨空區（只看障礙物）合規；終點要所有元件都已放置。
+    /// 高度與淨空區（只看障礙物）合規；有尺寸的元件本體（長沿管線、寬沿另一水平軸、高沿 Z；垂直管兩個水平方向取 max(寬, 高)）
+    /// 不與障礙物重疊、到障礙物的距離 ≥ 管到障礙物淨距，也不與禁止的維修區重疊；終點要所有元件都已放置。
     /// </summary>
     public static long? ReferenceOptimumWithComponents(VoxelGrid g, LineRequest line, RoutingConfig config, int minCells,
         RuleConfig rules, SceneModel scene)
@@ -236,6 +237,27 @@ internal static class RouteTestKit
 
         bool WheelOk(int k, CellIndex c, int dir)
         {
+            if (specs[k].Size is { } sz)
+            {
+                var ctr = g.CellCenter(c);
+                double ex = dir < 2 ? sz.LengthMm : dir < 4 ? sz.WidthMm : Math.Max(sz.WidthMm, sz.HeightMm);
+                double ey = dir < 2 ? sz.WidthMm : dir < 4 ? sz.LengthMm : Math.Max(sz.WidthMm, sz.HeightMm);
+                double ez = dir < 4 ? sz.HeightMm : sz.LengthMm;
+                var body = new Aabb(new Vec3(ctr.X - ex / 2, ctr.Y - ey / 2, ctr.Z - ez / 2), new Vec3(ctr.X + ex / 2, ctr.Y + ey / 2, ctr.Z + ez / 2));
+                foreach (var o in scene.Obstacles)
+                {
+                    bool ov = o.Shape is BoxShape b ? ShapeOverlap.Overlaps(body, b.Box, rules.EpsilonMm)
+                        : ShapeOverlap.Overlaps(body, ((CylinderShape)o.Shape).Cylinder, rules.EpsilonMm);
+                    double dist = o.Shape is BoxShape b2 ? ShapeDistance.Between(body, b2.Box)
+                        : ShapeDistance.Between(body, ((CylinderShape)o.Shape).Cylinder);
+                    if (ov || dist < rules.Clearance.PipeToObstacleMinMm - rules.EpsilonMm) return false;
+                }
+                foreach (var z in scene.ServiceZones)
+                {
+                    var pol = z.Kind == ServiceZoneKind.Maintenance ? rules.ServiceZonePolicy.Maintenance : rules.ServiceZonePolicy.Operation;
+                    if (pol == ZonePolicy.Forbid && ShapeOverlap.Overlaps(body, z.Box, rules.EpsilonMm)) return false;
+                }
+            }
             if (specs[k].Handwheel is not { } hw) return true;
             if (dir >= 4) return false;                                   // ±Z 不是水平
             var wheel = g.CellCenter(c) + hw.CenterOffsetFromAxisMm;

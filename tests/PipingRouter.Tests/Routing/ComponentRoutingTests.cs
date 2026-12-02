@@ -29,8 +29,9 @@ public class ComponentRoutingTests
         return (g, line);
     }
 
+    /// <summary>範例規則 + 沒有障礙物的場景（本體、手輪都不受阻）。</summary>
     private static RouteConstraints Catalog(bool relaxStraight = false) =>
-        RouteConstraints.From(Example) with { ComponentTypes = Example.ComponentTypes, RelaxComponentStraightRun = relaxStraight };
+        RouteConstraints.From(Example, Scene()) with { RelaxComponentStraightRun = relaxStraight };
 
     [Fact]
     public void Corridor_ExactFit_PlacesComponentsAtTheOnlyPositions()
@@ -62,7 +63,8 @@ public class ComponentRoutingTests
         Assert.Equal("NoPathExists", r.Failure!.Code);
         Assert.Null(ReferenceOptimumWithComponents(g, line, Config, 3, Example, Scene()));
         var d = r.Failure.Diagnosis!;
-        Assert.Equal(new[] { "MinStraight", "ArrivalDirection", "ComponentStraightRun" }, d.Relaxations.Select(o => o.Id));
+        Assert.Equal(new[] { "MinStraight", "ArrivalDirection", "ComponentStraightRun", "ComponentBody" }, d.Relaxations.Select(o => o.Id));
+        Assert.False(d.Relaxations.Single(o => o.Id == "ComponentBody").Succeeds);
         Assert.True(d.Relaxations.Single(o => o.Id == "ComponentStraightRun").Succeeds);
         Assert.Equal("放寬以下任一項即可找到路徑：元件直管段。", d.Summary);
     }
@@ -130,6 +132,32 @@ public class ComponentRoutingTests
         double x = r.Polyline[0].X + r.Components.Single().DistanceFromStartMm;
         Assert.True(x >= 2350 - 1e-9, $"手閥在 x = {x}，淨空區會碰到平台");
         Assert.Empty(r.RuleReport!.Violations);
+    }
+
+    [Fact]
+    public void ControlValveBody_KeepsClearFromALowObstacle()
+    {
+        // 控制閥本體（長 500、寬 250、高 400）在 z = 1050 的管上：本體頂 1250。管線上方 x ∈ [0, 2000] 有底面 z = 1300 的障礙物：
+        // 本體在 x < 2000 下方時間隙只有 50 < 100；本體 x 下緣 ≥ 2000 時距離 = √(dx² + 50²) ≥ 100 → dx ≥ 86.6
+        // → 中心 x ≥ 2000 + 250 + 86.6 = 2336.6，格子中心最早 2350。管線本身頂 1100，到障礙物 200 ≥ 100，不受影響。
+        var line = new LineRequest("L", 100, 0,
+            new PortSpec(V(50, 350, 1050), AxisDirection.PosX),
+            new PortSpec(V(2950, 350, 1050), AxisDirection.NegX), new[] { "controlValve" });
+        var scene = Scene(new[] { Box("LOW", 0, 0, 1300, 2000, 700, 1600) }) with
+        {
+            Bounds = new Aabb(V(0, 0, 0), V(3000, 700, 1700)),
+            Lines = new[] { line },
+        };
+        var r = LineRouter.RouteAndCheck(scene, line, Example, Config);
+        Assert.True(r.Success, r.Failure?.Message);
+        double x = r.Polyline[0].X + r.Components.Single().DistanceFromStartMm;
+        Assert.True(x >= 2350 - 1e-9, $"控制閥在 x = {x}，本體離障礙物太近");
+        Assert.Empty(r.RuleReport!.Violations);
+
+        // 放寬本體條件時可以放在更前面（例如起點後 5 格）
+        var relaxed = new AStarRouter().Route(GridFor(scene, line), line, Config,
+            RouteConstraints.From(Example, scene) with { RelaxComponentBody = true });
+        Assert.True(relaxed.Success);
     }
 
     [Fact]

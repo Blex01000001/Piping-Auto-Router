@@ -11,9 +11,10 @@ namespace PipingRouter.Engine.Routing;
 ///
 /// 元件序列（<see cref="LineRequest.ComponentSequence"/>）需要：
 ///  • ComponentTypes：規則設定的元件型錄（尺寸、直管段倍數、手輪）；
-///  • Handwheels：場景資訊（地面高度、障礙物），判斷手輪高度與淨空區。
+///  • Site：場景資訊（地面高度、障礙物、維修區）與淨距，判斷手輪高度／淨空區與元件本體。
 /// 兩者由 <see cref="From(RuleConfig, SceneModel)"/> 提供；序列不為空卻缺少時，佈線器回報 InvalidInput。
-/// RelaxComponentStraightRun／RelaxHandwheel 只用於失敗診斷（直管段當 0、只保留元件本體長度／不檢查手輪的水平、高度與淨空）。
+/// RelaxComponentStraightRun／RelaxHandwheel／RelaxComponentBody 只用於失敗診斷
+/// （直管段當 0、只保留元件本體長度／不檢查手輪的水平、高度與淨空／不檢查元件本體）。
 /// </summary>
 public sealed record RouteConstraints(double MinStraightBetweenBendsMm, bool EnforceArrivalDirection = true)
 {
@@ -21,11 +22,13 @@ public sealed record RouteConstraints(double MinStraightBetweenBendsMm, bool Enf
 
     public IReadOnlyDictionary<string, ComponentTypeSpec>? ComponentTypes { get; init; }
 
-    public HandwheelSite? Handwheels { get; init; }
+    public ComponentSite? Site { get; init; }
 
     public bool RelaxComponentStraightRun { get; init; }
 
     public bool RelaxHandwheel { get; init; }
+
+    public bool RelaxComponentBody { get; init; }
 
     /// <summary>只有最小直管（沒有元件型錄）：給沒有元件序列的管線，或只需要格子規則的情況。</summary>
     public static RouteConstraints From(RuleConfig rules) => new(rules.MinStraightBetweenBendsMm);
@@ -34,7 +37,7 @@ public sealed record RouteConstraints(double MinStraightBetweenBendsMm, bool Enf
     public static RouteConstraints From(RuleConfig rules, SceneModel scene) => From(rules) with
     {
         ComponentTypes = rules.ComponentTypes,
-        Handwheels = new HandwheelSite(scene, rules.EpsilonMm),
+        Site = new ComponentSite(scene, rules),
     };
 
     /// <summary>
@@ -50,22 +53,46 @@ public sealed record RouteConstraints(double MinStraightBetweenBendsMm, bool Enf
 }
 
 /// <summary>
-/// 手輪放置判斷需要的場景資訊：地面高度與障礙物。判斷公式與規則檢查器相同（<see cref="HandwheelGeometry"/>）。
-/// 只看障礙物；其他管線侵入淨空區由整體計畫的規則報告抓出（佈線器拿不到其他管線的折線）。
+/// 元件放置判斷需要的場景資訊：地面高度、障礙物、維修／操作區與淨距。判斷公式與規則檢查器相同
+/// （<see cref="HandwheelGeometry"/>、<see cref="ComponentGeometry"/>）。
+/// 只看障礙物與維修區；其他管線侵入淨空區或太靠近本體，由整體計畫的規則報告抓出（佈線器拿不到其他管線的折線）。
 /// </summary>
-public sealed class HandwheelSite
+public sealed class ComponentSite
 {
     private readonly SceneModel _scene;
+    private readonly RuleConfig _rules;
 
-    public HandwheelSite(SceneModel scene, double epsilonMm)
+    public ComponentSite(SceneModel scene, RuleConfig rules)
     {
         _scene = scene;
-        EpsilonMm = epsilonMm;
+        _rules = rules;
     }
 
-    public double EpsilonMm { get; }
+    public double EpsilonMm => _rules.EpsilonMm;
 
     public double FloorZ => _scene.FloorZ;
+
+    /// <summary>
+    /// 元件本體放在 center、沿座標軸 axis（0/1/2）時：不與障礙物重疊且淨距 ≥ 管到障礙物最小淨距，
+    /// 也不與策略為禁止的維修／操作區重疊（與規則檢查器的 ComponentBody 相同）。
+    /// </summary>
+    public bool BodyAllows(Geometry.Vec3 center, int axis, ComponentSize size)
+    {
+        var half = ComponentGeometry.BodyExtent(axis, size) * 0.5;
+        var body = new Geometry.Aabb(center - half, center + half);
+        double eps = _rules.EpsilonMm, clr = _rules.Clearance.PipeToObstacleMinMm;
+        foreach (var ob in _scene.Obstacles)
+        {
+            var (ov, dist) = ComponentGeometry.ToShape(body, ob.Shape, eps);
+            if (ov || dist < clr - eps) return false;
+        }
+        foreach (var zone in _scene.ServiceZones)
+        {
+            var policy = zone.Kind == ServiceZoneKind.Maintenance ? _rules.ServiceZonePolicy.Maintenance : _rules.ServiceZonePolicy.Operation;
+            if (policy == ZonePolicy.Forbid && Geometry.ShapeOverlap.Overlaps(body, zone.Box, eps)) return false;
+        }
+        return true;
+    }
 
     /// <summary>元件中心放在 componentCenter（水平管）時，手輪高度與淨空區是否都合規。</summary>
     public bool Allows(Geometry.Vec3 componentCenter, HandwheelSpec hw)

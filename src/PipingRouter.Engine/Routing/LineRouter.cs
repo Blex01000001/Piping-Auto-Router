@@ -40,16 +40,19 @@ public static class LineRouter
             var relaxedGrid = Voxelizer.Build(scene, relaxedRules, config.VoxelSizeMm, line.CollisionRadiusMm, options).Grid;
             if (relaxedGrid != null)
             {
+                // 放寬淨距也套用到元件本體（本體淨距沿用管到障礙物淨距）
+                var relaxedConstraints = RouteConstraints.From(relaxedRules, scene);
                 if (rules.Clearance.PipeToObstacleMinMm > 0)
                     outcomes.Add(AStarRouter.Outcome("Clearance", "障礙物淨距",
-                        router.Route(relaxedGrid, line, quiet, constraints)));
+                        router.Route(relaxedGrid, line, quiet, relaxedConstraints)));
                 outcomes.Add(AStarRouter.Outcome("AllRelaxed", "全部條件",
-                    router.Route(relaxedGrid, line, quiet, constraints with
+                    router.Route(relaxedGrid, line, quiet, relaxedConstraints with
                     {
                         MinStraightBetweenBendsMm = 0,
                         EnforceArrivalDirection = false,
                         RelaxComponentStraightRun = true,
                         RelaxHandwheel = true,
+                        RelaxComponentBody = true,
                     })));
             }
             result = result with { Failure = failure with { Diagnosis = RouteDiagnosis.From(outcomes) } };

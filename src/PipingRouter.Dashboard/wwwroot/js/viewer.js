@@ -195,11 +195,11 @@ export function create(host) {
         }
 
         for (const c of model.components) {
+            // size 已是世界座標 X/Y/Z 的本體尺寸（與規則檢查器的本體方塊相同），不需要旋轉
             const s = c.size ?? [200, 200, 200];
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(s[0], s[1], s[2]),
                 new THREE.MeshStandardMaterial({ color: 0x444444, roughness: 0.5 }));
             mesh.position.copy(v3(c.center));
-            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), v3(c.axis).normalize());
             const objs = [mesh];
             if (c.handwheel) {
                 const wheel = new THREE.Mesh(new THREE.TorusGeometry(Math.max(80, s[1] * 0.6), 15, 8, 32),

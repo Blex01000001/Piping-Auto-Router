@@ -36,12 +36,12 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 | `samples/results/*.json` | 範例輸出（給 Dashboard 開發直接讀取，同時是 golden 檔）：`*.route.json` 單條佈線結果、`*.plan.json`／`*.plan-failing.json` 多條管線整體結果、`*.rules.json` 人工管線的規則報告 |
 | `src/PipingRouter.Engine/Geometry/` | 向量、方塊、軸向圓柱、線段、膠囊體；`SegmentAabb`／`SegmentCylinder`／`SegmentSegment` 距離與相交；`ShapeDistance`（體素化用）、`ShapeOverlap`（手輪淨空用） |
 | `src/PipingRouter.Engine/Scene/SceneModel.cs` | 場景模型：障礙物、維修區、管線需求（`LineRequest`）、人工管線（`PipeDef`） |
-| `src/PipingRouter.Engine/Rules/RuleChecker.cs` | 精確規則檢查（干涉、淨距、維修區、彎頭間直管、元件直管段、手輪）；`RuleIds.cs` 規則 id；`RuleConfig.cs` 規則設定模型；`PolylineInfo.cs` 折線沿程參數化；`HandwheelGeometry.cs` 手輪中心／高度／淨空區（檢查器、佈線器、Dashboard 共用） |
+| `src/PipingRouter.Engine/Rules/RuleChecker.cs` | 精確規則檢查（干涉、淨距、維修區、彎頭間直管、元件直管段、手輪）；`RuleIds.cs` 規則 id；`RuleConfig.cs` 規則設定模型；`PolylineInfo.cs` 折線沿程參數化；`HandwheelGeometry.cs` 手輪中心／高度／淨空區、`ComponentGeometry.cs` 元件本體方塊（檢查器、佈線器、Dashboard 共用） |
 | `src/PipingRouter.Engine/Routing/Voxelizer.cs`、`VoxelGrid.cs` | 保守式體素化、格子（旗標、吸附、Clone、StampCapsule） |
 | `src/PipingRouter.Engine/Routing/AStarRouter.cs` | 單條管線軸向 A*（成本、啟發函數 `DistanceField`／`MinRemainingBends`、最小直管、接口方向、種子與最佳平台、同格子的失敗診斷） |
 | `src/PipingRouter.Engine/Routing/LineRouter.cs` | 一條管線的完整流程（建格子 → A* → 需重新體素化的診斷）、`RouteAndCheck`、`RouteAlternatives` |
 | `src/PipingRouter.Engine/Routing/RoutePlanner.cs`、`RoutePlan.cs`、`IRouteOrderStrategy.cs` | 多條管線依序佈線、整體評估（Score）、順序策略 |
-| `src/PipingRouter.Engine/Routing/RouteResult.cs`、`RouteConstraints.cs`、`RoutingConfig.cs` | 佈線結果／失敗／診斷模型（含放置的元件）、規則約束（含元件型錄、`HandwheelSite`）、佈線設定模型 |
+| `src/PipingRouter.Engine/Routing/RouteResult.cs`、`RouteConstraints.cs`、`RoutingConfig.cs` | 佈線結果／失敗／診斷模型（含放置的元件）、規則約束（含元件型錄、`ComponentSite`）、佈線設定模型 |
 | `src/PipingRouter.Engine/Routing/ComponentPlan.cs` | 元件序列換算成搜尋的格數需求（事件間距離、手輪） |
 | `src/PipingRouter.Engine/Routing/StateLayout.cs`、`DirectionSet.cs`、`StateStore.cs` | 搜尋狀態編碼（含預留的元件序列維度）、方向表、狀態儲存 |
 | `src/PipingRouter.Engine/Io/` | 所有 JSON 讀寫：`JsonObj`（讀，帶路徑收集錯誤）、`JsonOut`（寫，確定的格式）、各模型的 `*Json.cs` |
@@ -93,7 +93,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   StartOutOfBounds／GoalOutOfBounds／NoPathExists／SearchLimitExceeded／NotSupported／InvalidInput／GridTooLarge…）。
 - 失敗診斷（RoutingConfig.DiagnoseOnFailure）：NoPathExists／StartBlocked／GoalBlocked 時，把條件各自單獨放寬、重跑一次搜尋，
   結果放在 RouteFailure.Diagnosis：MinStraight（最小直管 = 0）、ArrivalDirection（不要求抵達方向，AStarRouter 內以同一個格子重跑）、
-  ComponentStraightRun／Handwheel（只在有元件序列時，同一個格子重跑）、
+  ComponentStraightRun／Handwheel／ComponentBody（只在有元件序列時，同一個格子重跑）、
   Clearance（障礙物淨距 = 0，需重新體素化，由 LineRouter 補上）、AllRelaxed（全部放寬，用來區分「需要多項一起調整」與
   「幾何上被阻隔」）。本來就已放寬的條件不列出。Summary 只在證據充分時下結論：AllRelaxed 以 NoPathExists 失敗才說「幾何上被阻隔」，
   達到搜尋上限者標示「無法判定」。SearchLimitExceeded 不做診斷。
@@ -121,11 +121,16 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 元件序列（LineRequest.ComponentSequence，沿流向）：佈線器把元件放在格子中心、直管段內部（放下後沿原方向前進一步，所以不在起點、
   終點或彎頭頂點）。事件（起點、彎頭、元件、終點）之間的格數需求（`ComponentPlan`，向上取整且至少 1）：起點／彎頭→元件 h+上游、
   元件→元件 h1+h2+max(下游1, 上游2)、元件→終點 h+下游、元件→彎頭 max(h+下游, 最小直管)（保守）、彎頭→彎頭 最小直管；
-  h = 本體長度 / 2，上下游 = 直管段倍數 × 外徑。手輪元件只能在水平段、高度合規、淨空區不碰障礙物（`HandwheelSite`；不看其他管線）。
+  h = 本體長度 / 2，上下游 = 直管段倍數 × 外徑。手輪元件只能在水平段、高度合規、淨空區不碰障礙物；
+  有尺寸的元件本體（`ComponentGeometry.BodyBox`：長沿管線、寬沿另一水平軸、高沿 Z，垂直管兩個水平方向取 max(寬, 高)）
+  不碰障礙物且淨距 ≥ 管到障礙物淨距、不碰禁止的維修區（`ComponentSite`；不看其他管線，由規則報告抓）。
   放置不加成本（由種子在等成本位置之間挑）。序列裡有型錄沒有的類型或缺少型錄／場景資訊 → InvalidInput。
   狀態 = (格子, 方向, 距上一事件格數, 進度 = 已放數 × 3 + 事件種類)；沒有元件時編碼與以前完全相同。
   結果放在 `RouteResult.Components`（id = 管線 id + `-C` + 序號），`ToPipe`／規則報告會一併檢查。
-  失敗診斷在有元件時多兩項：ComponentStraightRun（直管段倍數當 0，只留本體長度）、Handwheel（不檢查手輪）；AllRelaxed 也包含它們。
+  失敗診斷在有元件時多三項：ComponentStraightRun（直管段倍數當 0，只留本體長度）、Handwheel（不檢查手輪）、ComponentBody（不檢查本體）；
+  Clearance 放寬也把本體淨距降為 0；AllRelaxed 包含全部。
+- 規則 ComponentBody（RuleChecker.ComponentBodies）：本體對障礙物用管到障礙物淨距、對其他管線用管間淨距、對禁止的維修區不可重疊；
+  量測值 = 間隙（重疊為 0），違規逐筆輸出、沒有違規時每條管線一筆最緊的通過紀錄；斜的線段與沒有尺寸的元件不檢查。
 - 搜尋狀態編碼（Routing/StateLayout）：(格子, 方向, run, 元件序列進度 comp)；沒有元件序列時 comp 恆為 0、ComponentCount = 1。
   方向表（Routing/DirectionSet）：目前只有 Axis6；45 度日後新增方向集合並擴充 BendClass 即可，搜尋主體不用改。
 - 形狀重疊（Geometry/ShapeOverlap）的語意：兩形狀各內縮 eps 後做閉集合相交，貼合不算重疊。
@@ -177,6 +182,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 搜尋狀態一律經 `StateLayout` 編碼、方向一律經 `DirectionSet` — 元件序列與 45 度只需擴充這兩處 — 不要在 `AStarRouter` 寫死方向數或狀態公式。
 - 元件放置是「放下並沿原方向前進一步」的轉移，元件→彎頭用 max(h+下游, 最小直管) — 使用者決定（保守）：精確計算要多一個「距上一個彎頭」的計數，狀態數再乘十幾倍 —
   不要改成精確版本而不先討論；也不要讓元件放在彎頭頂點或端點。
+- 元件本體一律經 `ComponentGeometry`，淨距沿用管線的兩個淨距（不另設欄位）— 使用者決定 — 不要在別處重寫本體方塊的公式。
 - 手輪位置／淨空區一律經 `HandwheelGeometry` — 佈線器判斷可放與檢查器判斷合規必須一致 — 不要在別處重寫公式。
 - 測試的參考解（`ReferenceOptimum`）照規格獨立實作 — 才能抓到 A* 的錯 — 不要讓它呼叫 `AStarRouter` 的程式碼。
 

@@ -25,11 +25,16 @@ internal sealed class ComponentPlan
     /// <summary>需要判斷手輪的元件（放寬手輪條件時全部為 null）。</summary>
     public HandwheelSpec?[] Handwheel { get; }
 
+    /// <summary>需要判斷本體的元件尺寸（型錄沒有尺寸或放寬本體條件時為 null）。</summary>
+    public ComponentSize?[] Body { get; }
+
     /// <summary>所有需求的最大格數（狀態裡直管格數的上限要涵蓋它）。</summary>
     public int MaxNeed { get; }
 
-    private ComponentPlan(string[] types, int[] fromStartOrBend, int[] fromPrevious, int[] toEnd, int[] toBend, HandwheelSpec?[] handwheel)
+    private ComponentPlan(string[] types, int[] fromStartOrBend, int[] fromPrevious, int[] toEnd, int[] toBend,
+        HandwheelSpec?[] handwheel, ComponentSize?[] body)
     {
+        Body = body;
         Count = types.Length;
         Types = types;
         FromStartOrBend = fromStartOrBend;
@@ -57,6 +62,7 @@ internal sealed class ComponentPlan
         var up = new double[k];
         var down = new double[k];
         var hw = new HandwheelSpec?[k];
+        var body = new ComponentSize?[k];
         double d = line.OuterDiameterMm;
         for (int i = 0; i < k; i++)
         {
@@ -66,6 +72,15 @@ internal sealed class ComponentPlan
                 return null;
             }
             half[i] = (spec.Size?.LengthMm ?? 0) / 2;
+            if (!c.RelaxComponentBody && spec.Size is { } size)
+            {
+                if (c.Site == null)
+                {
+                    error = $"元件類型 \"{types[i]}\" 有本體尺寸，但佈線約束沒有場景資訊（請用 RouteConstraints.From(rules, scene)）。";
+                    return null;
+                }
+                body[i] = size;
+            }
             if (!c.RelaxComponentStraightRun && spec.StraightRun is { } run)
             {
                 up[i] = run.UpstreamDiameters * d;
@@ -73,7 +88,7 @@ internal sealed class ComponentPlan
             }
             if (!c.RelaxHandwheel && spec.Handwheel is { } h)
             {
-                if (c.Handwheels == null)
+                if (c.Site == null)
                 {
                     error = $"元件類型 \"{types[i]}\" 有手輪，但佈線約束沒有場景資訊（請用 RouteConstraints.From(rules, scene)）。";
                     return null;
@@ -94,11 +109,14 @@ internal sealed class ComponentPlan
             toEnd[i] = Cells(half[i] + down[i]);
             toBend[i] = Math.Max(Cells(half[i] + down[i]), minStraightCells);
         }
-        return new ComponentPlan(types, fromStartOrBend, fromPrevious, toEnd, toBend, hw);
+        return new ComponentPlan(types, fromStartOrBend, fromPrevious, toEnd, toBend, hw, body);
     }
 
     public bool AnyStraightRunRequirement(IReadOnlyDictionary<string, ComponentTypeSpec> types) =>
         Types.Any(t => types.TryGetValue(t, out var s) && s.StraightRun is { } r && (r.UpstreamDiameters > 0 || r.DownstreamDiameters > 0));
+
+    public bool AnyBody(IReadOnlyDictionary<string, ComponentTypeSpec> types) =>
+        Types.Any(t => types.TryGetValue(t, out var s) && s.Size != null);
 
     public bool AnyHandwheel(IReadOnlyDictionary<string, ComponentTypeSpec> types) =>
         Types.Any(t => types.TryGetValue(t, out var s) && s.Handwheel != null);

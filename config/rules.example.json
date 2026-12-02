@@ -18,6 +18,7 @@
   },
   "severities": {
     "Collision": "error",
+    "ComponentBody": "error",
     "ComponentStraightRun": "error",
     "ControlValveStraightRun": "error",
     "FlowMeterStraightRun": "error",

@@ -184,8 +184,9 @@ public static class ViewBuilder
             }
         }
 
+        int axisIndex = ComponentGeometry.AxialIndex(axis);
         components.Add(new ViewComponent(comp.Id, comp.Type, pipe.Id, A(center), A(axis),
-            spec?.Size is { } size ? new[] { size.LengthMm, size.WidthMm, size.HeightMm } : null,
+            spec?.Size is { } size && axisIndex >= 0 ? A(ComponentGeometry.BodyExtent(axisIndex, size)) : null,
             wheel, groups, info.ToArray()));
     }
 

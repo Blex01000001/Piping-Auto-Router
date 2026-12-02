@@ -18,7 +18,8 @@ namespace PipingRouter.Engine.Routing;
 /// 元件序列（<see cref="ComponentPlan"/>）：狀態多一維「進度」= 已放元件數 k ∈ [0, K] × 上一個事件的種類
 /// （起點／彎頭／元件），run 改成「從上一個事件起算的直管格數」（起點事件下 run − 1 才是距離，因為起點狀態 run = 1）。
 /// 放置元件 = 在目前格子放下第 k 個元件並沿同方向前進一步（元件因此一定在直管段內部，不會在起點、終點或彎頭頂點）；
-/// 條件：與上一個事件的距離 ≥ 需求格數，手輪元件還要水平、高度合規、淨空區不碰障礙物。
+/// 條件：與上一個事件的距離 ≥ 需求格數；手輪元件還要水平、高度合規、淨空區不碰障礙物；
+/// 有尺寸的元件本體不碰障礙物與禁止的維修區、且與障礙物淨距足夠（<see cref="ComponentSite"/>）。
 /// 轉彎條件依上一個事件而定：起點 → 不限；彎頭 → run ≥ N；元件 k → run ≥ ToBend(k)。
 /// 抵達終點必須 k = K，且若上一個事件是元件，距離 ≥ ToEnd(K−1)。放置本身不加成本（Q2：成本只看長度、彎頭、區域）。
 /// 沒有元件序列時 K = 0：進度維度只有 1、起點 run = N、事件一律視為「彎頭」，狀態編碼與以前完全相同。
@@ -119,18 +120,23 @@ public sealed class AStarRouter : IRouter
             ? layout.Encode(grid.LinearIndex(startCell), startDir, minRun)
             : layout.Encode(grid.LinearIndex(startCell), startDir, 1, Phase(0, EvStart));
 
-        // 手輪放置判斷的快取（每個元件、每個格子算一次）：0 未算、1 可放、2 不可放
-        var wheelCache = new Dictionary<int, byte[]>();
-        bool WheelOk(int k, int linear, int dir)
+        // 放置判斷的快取（每個元件 × 軸向、每個格子算一次）：0 未算、1 可放、2 不可放
+        var siteCache = new Dictionary<int, byte[]>();
+        bool SiteOk(int k, int linear, int dir)
         {
             var hw = plan!.Handwheel[k];
-            if (hw == null) return true;
-            if (dset.StepZ(dir) != 0) return false;                        // 手輪閥只支援水平管
-            if (!wheelCache.TryGetValue(k, out var arr)) wheelCache[k] = arr = new byte[grid.CellCount];
+            var body = plan.Body[k];
+            if (hw == null && body == null) return true;
+            if (hw != null && dset.StepZ(dir) != 0) return false;           // 手輪閥只支援水平管
+            int axis = dset.StepX(dir) != 0 ? 0 : dset.StepY(dir) != 0 ? 1 : 2;
+            int key = k * 3 + axis;
+            if (!siteCache.TryGetValue(key, out var arr)) siteCache[key] = arr = new byte[grid.CellCount];
             if (arr[linear] == 0)
             {
-                var c = new CellIndex(linear % grid.Nx, linear / grid.Nx % grid.Ny, linear / (grid.Nx * grid.Ny));
-                arr[linear] = constraints.Handwheels!.Allows(grid.CellCenter(c), hw) ? (byte)1 : (byte)2;
+                var center = grid.CellCenter(new CellIndex(linear % grid.Nx, linear / grid.Nx % grid.Ny, linear / (grid.Nx * grid.Ny)));
+                bool ok = (hw == null || constraints.Site!.Allows(center, hw))
+                       && (body == null || constraints.Site!.BodyAllows(center, axis, body));
+                arr[linear] = ok ? (byte)1 : (byte)2;
             }
             return arr[linear] == 1;
         }
@@ -220,7 +226,7 @@ public sealed class AStarRouter : IRouter
             // 能否在這一格放下第 placed 個元件（放下後沿原方向前進一步）
             bool canPlace = plan != null && placed < compCount && s != startState
                 && distFromEvent >= (ev == EvComp ? plan.FromPrevious[placed] : plan.FromStartOrBend[placed])
-                && WheelOk(placed, linear, d);
+                && SiteOk(placed, linear, d);
 
             for (int move = 0; move < dset.Count + 1; move++)
             {
@@ -365,6 +371,9 @@ public sealed class AStarRouter : IRouter
             if (plan != null && !constraints.RelaxHandwheel && plan.AnyHandwheel(types))
                 outcomes.Add(Outcome("Handwheel", "手輪條件",
                     RouteCore(grid, line, config, constraints with { RelaxHandwheel = true }, allowDiagnosis: false)));
+            if (plan != null && !constraints.RelaxComponentBody && plan.AnyBody(types))
+                outcomes.Add(Outcome("ComponentBody", "元件本體淨距",
+                    RouteCore(grid, line, config, constraints with { RelaxComponentBody = true }, allowDiagnosis: false)));
         }
         return RouteDiagnosis.From(outcomes);
     }

@@ -37,7 +37,8 @@ public sealed record ViewPipe(string Id, string Source, int ColorIndex, double O
     double[][] Points, string[] Groups, string[]? Info);
 
 /// <summary>
-/// 管線上的元件：Center 為本體中心，Axis 為所在線段的方向；Size 為 [長, 寬, 高]（型錄沒有尺寸時為 null）；
+/// 管線上的元件：Center 為本體中心，Axis 為所在線段的方向；Size 為本體在世界座標 X/Y/Z 的尺寸
+/// （<c>ComponentGeometry.BodyExtent</c>；型錄沒有尺寸或線段不是軸向時為 null，以 200 mm 方塊示意）；
 /// Handwheel 為手輪中心（沒有手輪或非水平管時為 null）。手輪淨空區另外放在 ViewScene 的 Boxes／Cylinders（Kind = HandwheelZone）。
 /// </summary>
 public sealed record ViewComponent(string Id, string Type, string PipeId, double[] Center, double[] Axis, double[]? Size,

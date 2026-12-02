@@ -39,6 +39,15 @@
           "failureCode": null
         },
         {
+          "id": "ComponentBody",
+          "name": "元件本體淨距",
+          "succeeds": false,
+          "bendCount": null,
+          "lengthMm": null,
+          "expanded": 7818,
+          "failureCode": "NoPathExists"
+        },
+        {
           "id": "Clearance",
           "name": "障礙物淨距",
           "succeeds": false,
