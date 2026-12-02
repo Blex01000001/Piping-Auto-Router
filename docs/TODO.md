@@ -11,14 +11,14 @@
 3. 【先討論】元件序列佈線（第二階段核心，例如逆止閥 → 手閥 → 流量計 → 控制閥 → 手閥）：移除 `AStarRouter.RouteCore` 開頭的 `NotSupported`，`StateLayout` 的 `ComponentCount` 改成「元件數 + 1」並在放置元件時遞增 comp；難點是放置規則（手輪高度、手輪淨空、前後直管段）如何變成搜尋中的可行性判斷與成本，以及放置結果怎麼輸出成 `PlacedComponent`。動手前先寫規劃。
 4. 【先討論】失敗診斷加第五項「維修區改成只提醒」：在 `LineRouter.Route` 的診斷區塊仿照 Clearance，用 `rules with { ServiceZonePolicy = Penalize }` 重建格子重跑；只在場景有維修／操作區時列出。會改變診斷輸出（`failure.diagnosis.relaxations` 多一項），所以先問；要同步改 `CLAUDE.md` 的診斷說明與 `AStarDiagnosisTests` 的 `Ids(...)` 期望值。
 5. 【先討論】規則檢查器加「同一條管線非相鄰線段」的干涉／淨距（目前 `RuleChecker.PipePairs` 只比不同管線，自交只靠 `RouteResult.Warnings` 的 SelfOverlap）：會讓既有測試裡刻意折返或階梯狀的人工管線（例如 `BendRuleTests.FoldBack180Degrees_CountsAsBend`、`Staircase_ReportsEachShortRun`）多出違規，也會改變 `s15` 的 golden；要先決定相鄰幾段以內不比、是否只報干涉不報淨距。
-6. 【直接做】啟發函數加「還需要的最少彎頭數」下界（`AStarRouter.RouteCore` 的 `H`）：必須保持可採納且一致；以 `RouteTestKit.ReferenceOptimum` 的隨機對照測試（`AStarOracleTests`）確認成本不變。`samples/results/*.json` 的 `search.expanded` 會變，用 `UPDATE_GOLDEN=1 dotnet test --filter Golden_` 重產並確認 diff 只有 `expanded`。目標：`s03` 展開數（目前約 86 萬）明顯下降。
-7. 【直接做】升級測試套件以消除 `VSTEST_ARTIFACTS_DIRECTORY` 提示：`tests/PipingRouter.Tests/PipingRouter.Tests.csproj` 的 `xunit` 2.4.2、`xunit.runner.visualstudio` 2.4.5 升到目前穩定版。注意新版 xUnit analyzers 可能多出規則，`TreatWarningsAsErrors` 會讓建置失敗，需逐條修正測試寫法。
-8. 【直接做】補 `README.md`：一段專案定位（研究與初稿輔助，只用假資料）、建置與測試指令、資料夾說明（可直接引用 CLAUDE.md 的檔案地圖），不要重複 CLAUDE.md 的細節。
-9. 【先討論】順序搜尋策略：實作 `IRouteOrderStrategy`（模擬退火、遺傳演算法或 MCTS），放在 `src/PipingRouter.Engine/Routing/`；隨機性必須完全由種子決定，Engine 內用可重現的雜湊（例如 `AStarRouter.Tie` 的 splitmix64），不要依賴 `System.Random` 的實作細節；需要能比 `ExhaustiveOrderStrategy` 更多管線的測試場景。
-10. 【先討論】45 度彎頭：`DirectionSet` 新增方向集合、`BendClass` 區分 45／90 度、`RoutingConfigJson` 目前把 `"axis6+diag45"` 回報為 `NotSupported`。注意保守式體素化的保證（「相鄰自由格中心連線一定通過精確檢查」）只對軸向一步成立，斜向一步的連線會經過其他格子，需要重新證明或另外檢查。
-11. 【先討論】Dashboard 的「佈線」用 `RoutePlanner`，失敗診斷沒有需要重新體素化的「障礙物淨距」放寬（例如 s12b 直接佈線看不到「放寬淨距後有解」，開結果檔才看得到）。選項：只有一條管線時改用 `LineRouter.RouteAndCheck`，或讓 `RoutePlanner` 在第一條管線失敗時補做淨距放寬。
-12. 【先討論】Dashboard 佈線無法取消：Engine 沒有 `CancellationToken`（加的話要動 `IRouter`／`RoutePlanner` 介面）；s09 這類重場景會跑較久，期間按鈕停用。
-13. 【先討論】Dashboard 的自動化測試：另開 `tests/PipingRouter.Dashboard.Tests`（bUnit 是新套件）測 `ViewBuilder`／`DashboardService`，或把 Playwright 截圖檢查寫成可重跑的腳本。
+6. 【直接做】升級測試套件以消除 `VSTEST_ARTIFACTS_DIRECTORY` 提示：`tests/PipingRouter.Tests/PipingRouter.Tests.csproj` 的 `xunit` 2.4.2、`xunit.runner.visualstudio` 2.4.5 升到目前穩定版。注意新版 xUnit analyzers 可能多出規則，`TreatWarningsAsErrors` 會讓建置失敗，需逐條修正測試寫法。
+7. 【直接做】補 `README.md`：一段專案定位（研究與初稿輔助，只用假資料）、建置與測試指令、資料夾說明（可直接引用 CLAUDE.md 的檔案地圖），不要重複 CLAUDE.md 的細節。
+8. 【先討論】順序搜尋策略：實作 `IRouteOrderStrategy`（模擬退火、遺傳演算法或 MCTS），放在 `src/PipingRouter.Engine/Routing/`；隨機性必須完全由種子決定，Engine 內用可重現的雜湊（例如 `AStarRouter.Tie` 的 splitmix64），不要依賴 `System.Random` 的實作細節；需要能比 `ExhaustiveOrderStrategy` 更多管線的測試場景。
+9. 【先討論】45 度彎頭：`DirectionSet` 新增方向集合、`BendClass` 區分 45／90 度、`RoutingConfigJson` 目前把 `"axis6+diag45"` 回報為 `NotSupported`。注意保守式體素化的保證（「相鄰自由格中心連線一定通過精確檢查」）只對軸向一步成立，斜向一步的連線會經過其他格子，需要重新證明或另外檢查。
+10. 【先討論】Dashboard 的「佈線」用 `RoutePlanner`，失敗診斷沒有需要重新體素化的「障礙物淨距」放寬（例如 s12b 直接佈線看不到「放寬淨距後有解」，開結果檔才看得到）。選項：只有一條管線時改用 `LineRouter.RouteAndCheck`，或讓 `RoutePlanner` 在第一條管線失敗時補做淨距放寬。
+11. 【先討論】Dashboard 佈線無法取消：Engine 沒有 `CancellationToken`（加的話要動 `IRouter`／`RoutePlanner` 介面）；s09 這類重場景會跑較久，期間按鈕停用。
+12. 【先討論】Dashboard 的自動化測試：另開 `tests/PipingRouter.Dashboard.Tests`（bUnit 是新套件）測 `ViewBuilder`／`DashboardService`，或把 Playwright 截圖檢查寫成可重跑的腳本。
+13. 【先討論】起點在格子層面就到不了終點時直接判定無解：`AStarRouter.DistanceField` 已算出起點是否連通（-1），可省掉 s09／s12 這類「展開整個可達區」的 50～110 萬狀態；但會改變失敗訊息、`expanded` 與 `closestCell`（需另外從起點做格子層的洪水填充找最接近的格子），golden（s12b）也會變。
 
 ## 已知問題／限制
 
@@ -27,7 +27,7 @@
 - 折線端點是格子中心，不是接口原座標；兩者最多差半格的 √3 倍（格子 100 mm 時約 87 mm），只記在 `RouteResult.Snap`。規則檢查也用格心折線。
 - 最小直管格數向上取整：格子不整除最小直管時會比需要的多繞（例如格子 130、最小直管 300 → 390）。
 - 失敗診斷不涵蓋「維修區禁止」造成的無解（見待辦 5），也不在 `RoutePlanner` 內做需要重新體素化的淨距放寬。
-- 搜尋效能：曼哈頓啟發函數在繞牆時很弱（`s03` 約 86 萬狀態、1.2 秒）；狀態數 = 格子 × 6 × N，最小直管大、格子小時會很慢或回報 `GridTooLarge`。
+- 搜尋效能：啟發函數已用 BFS 距離場 + 彎頭下界（s03 約 32 萬狀態、s14 約 1.3 萬）；無解時仍要展開整個起點可達區（s09 約 110 萬、s12 約 55 萬，見待辦）；seed ≠ 0 會多展開整個最佳平台；狀態數 = 格子 × 6 × N，最小直管大、格子小時會很慢或回報 `GridTooLarge`；BFS 距離場只在格子數 ≤ 1600 萬時使用。
 - 規則檢查的近似與限制：穿透時的 `measured` 只是「中心線距離 − 半徑」的估計；`Collision` 的位置落在距離為 0 區段的邊緣而非最深處；`HandwheelClearance` 的量測值是侵入物件數；垂直或傾斜管上的閥只回報 `UnsupportedComponent`；手輪偏移是世界座標（只支援朝上）。
 - 規則檢查器不比同一條管線的非相鄰線段（見待辦 6）。
 - `RouteAndCheck`／`RoutePlanner` 都不把 `scene.Pipes`（人工管線）當障礙，也不納入報告。

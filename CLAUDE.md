@@ -38,7 +38,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 | `src/PipingRouter.Engine/Scene/SceneModel.cs` | 場景模型：障礙物、維修區、管線需求（`LineRequest`）、人工管線（`PipeDef`） |
 | `src/PipingRouter.Engine/Rules/RuleChecker.cs` | 精確規則檢查（干涉、淨距、維修區、彎頭間直管、元件直管段、手輪）；`RuleIds.cs` 規則 id；`RuleConfig.cs` 規則設定模型；`PolylineInfo.cs` 折線沿程參數化 |
 | `src/PipingRouter.Engine/Routing/Voxelizer.cs`、`VoxelGrid.cs` | 保守式體素化、格子（旗標、吸附、Clone、StampCapsule） |
-| `src/PipingRouter.Engine/Routing/AStarRouter.cs` | 單條管線軸向 A*（成本、最小直管、接口方向、種子、同格子的失敗診斷） |
+| `src/PipingRouter.Engine/Routing/AStarRouter.cs` | 單條管線軸向 A*（成本、啟發函數 `DistanceField`／`MinRemainingBends`、最小直管、接口方向、種子與最佳平台、同格子的失敗診斷） |
 | `src/PipingRouter.Engine/Routing/LineRouter.cs` | 一條管線的完整流程（建格子 → A* → 需重新體素化的診斷）、`RouteAndCheck`、`RouteAlternatives` |
 | `src/PipingRouter.Engine/Routing/RoutePlanner.cs`、`RoutePlan.cs`、`IRouteOrderStrategy.cs` | 多條管線依序佈線、整體評估（Score）、順序策略 |
 | `src/PipingRouter.Engine/Routing/RouteResult.cs`、`RouteConstraints.cs`、`RoutingConfig.cs` | 佈線結果／失敗／診斷模型、規則約束、佈線設定模型 |
@@ -77,11 +77,14 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 軸向 A*（Routing/AStarRouter）：狀態 = (格子, 方向, 連續直管格數 run∈[1,N])；起點第一步必須沿起點接口方向，抵達終點必須沿終點接口方向的反向
   （Direction = 接口外向法線 = 管線離開接口時行進的方向）；禁止 180 度回頭；起點格與終點格是端點專用（不可回到起點、
   終點格只能以抵達方向進入一次）。成本是整數定點（×1000）：長度權重 × 每步毫米 + 彎頭權重 × 彎頭 + 區域懲罰 × 進入 Penalized 格。
-  啟發函數 = 曼哈頓距離 × 每步成本。折線一律取格子中心（保證全為軸向、共線點合併），接口原座標與吸附誤差記錄在 RouteResult.Snap。
+  啟發函數 = 格數下界 × 每步成本 + 最少彎頭數下界 × 彎頭成本（可採納且一致）：格數下界是從終點對自由格 BFS 的最短格數
+  （`DistanceField`，會繞過障礙物；格子數 > 1600 萬或到不了終點的格子退回曼哈頓距離）；彎頭下界 `MinRemainingBends`
+  = |必要方向 ∪ {目前方向}| − 1，必要方向 = 各軸與位移同號的方向、抵達方向、以及抵達方向所在軸位移為 0 或反號時的反向（只用於 Axis6）。折線一律取格子中心（保證全為軸向、共線點合併），接口原座標與吸附誤差記錄在 RouteResult.Snap。
   最小直管長度（RouteConstraints，來自規則設定）：N = max(1, ceil(最小直管mm / 格子mm))（向上取整，保守）；
   轉彎只在 run ≥ N 時允許，只約束「兩個彎頭之間」——起點接口段（初始 run = N）與抵達終點的最後一段不受限。
   狀態數 = 格子 × 6 × N，超過 int 範圍回報 GridTooLarge。
-  種子只影響「同一狀態有多個等成本前驅」時留哪一個（備選方案成本相同）。(格子,方向) 狀態無法禁止自交，
+  種子只影響「同一狀態有多個等成本前驅」時留哪一個（備選方案成本相同）。seed ≠ 0 時找到終點後繼續把 f = 最佳成本的狀態全部展開
+  （最佳平台），讓等成本前驅都被比較；seed = 0 找到終點就停。終點格的狀態不往外展開。(格子,方向) 狀態無法禁止自交，
   發生時以 RouteResult.Warnings 的 SelfOverlap 標示。找不到路徑回傳 NoPath 與 Failure.Code（StartBlocked／GoalBlocked／
   StartOutOfBounds／GoalOutOfBounds／NoPathExists／SearchLimitExceeded／NotSupported／InvalidInput／GridTooLarge…）。
 - 失敗診斷（RoutingConfig.DiagnoseOnFailure）：NoPathExists／StartBlocked／GoalBlocked 時，把條件各自單獨放寬、重跑一次搜尋，
@@ -128,7 +131,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - **新增假場景** → `samples/scenes/sNN_描述.json`（`isSynthetic: true`，`floorZ` 要在 bounds 內） → `SampleFilesTests` 要求零警告；`DeterminismTests`／`RouteAndCheckTests`／`SeedAndAlternativesTests` 會依檔名自動納入，很重的場景要在這些測試裡用前綴排除或改粗格子（參考 s09、s14 的處理） → 期望值先手算寫在測試註解，再跑 `dotnet test`。
 - **新增規則** → `Rules/RuleIds.cs`（常數、`All`、`DefaultSeverity`）、`Rules/RuleChecker.cs`（新方法並在 `Execute` 呼叫，違規與「最緊的通過紀錄」都要輸出）、`config/rules.example.json` 的 `severities` → 剛好等於限值算通過、比較用 `_eps` → 在 `tests/PipingRouter.Tests/Rules/` 補邊界測試（剛好等於、差一點）；若改到 `s15` 的報告，重產 golden 並檢視 diff。
 - **新增設定欄位** → 模型（`Rules/RuleConfig.cs` 或 `Routing/RoutingConfig.cs`）、對應的 `Io/*ConfigJson.cs` 的 `Read` 與 `Serialize`、`config/*.example.json` → 選填欄位要有預設值、數值要驗證範圍、範例值標示為範例 → 補「範例檔可讀」「來回一致」「缺省用預設」「超出範圍回報錯誤（含路徑）」的測試。
-- **改佈線演算法或成本** → `Routing/AStarRouter.cs` 的 `RouteCore`；同時更新測試的 `RouteTestKit.ReferenceOptimum`（照規格獨立重寫，不要呼叫 A* 的程式） → 保持確定性（不可依賴雜湊表列舉順序、不可用時間） → `AStarOracleTests` 必須一致；golden 若變動，用 `UPDATE_GOLDEN=1 dotnet test --filter Golden_` 重產並逐檔確認 diff 合理。
+- **改佈線演算法或成本** → `Routing/AStarRouter.cs` 的 `RouteCore`；同時更新測試的 `RouteTestKit.ReferenceOptimum`（照規格獨立重寫，不要呼叫 A* 的程式） → 保持確定性（不可依賴雜湊表列舉順序、不可用時間） → `AStarOracleTests` 必須一致；改啟發函數要維持可採納且一致（`AStarHeuristicTests` 窮舉檢查一致性）；golden 若變動，用 `UPDATE_GOLDEN=1 dotnet test --filter Golden_` 重產並逐檔確認 diff 合理。
 - **改輸出 JSON 格式** → 先問使用者；`Io/*Json.cs` 的 `ToObj`／`Read`（兩邊一起改）→ 新欄位用選填、`schemaVersion` 不變以相容舊檔；欄位順序固定 → 補來回一致與舊檔可讀的測試，重產 golden（`samples/results/` 也是 Dashboard 的範例輸入）。
 - **新增失敗診斷的放寬項** → 同一格子可做的放在 `AStarRouter.Diagnose`；要重新體素化的放在 `LineRouter.Route` 的診斷區塊 → 名稱要能讓 `RouteDiagnosis.Summarize` 組出句子；本來就已放寬的條件不要列 → 更新 `AStarDiagnosisTests` 的 `Ids(...)` 期望值與本檔的診斷說明。
 - **新增順序策略** → 實作 `IRouteOrderStrategy.Choose`（新檔放 `Routing/`） → 隨機性只能來自種子；不要修改 `RoutePlanner` 或 `IRouter` → 仿照 `RoutePlannerTests` 的自訂策略測試，並與 `ExhaustiveOrderStrategy` 比較 Score。
@@ -147,6 +150,9 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 成本用整數定點（×1000，`CostUnits.Scale`）— 平手判斷與確定性 — 不要用 double 比較或累加成本。
 - 錯誤以結果回傳（`LoadResult`、`RouteFailure`），不丟例外 — 使用者要求「無解要有原因、不可當機」— 例外只用於程式員誤用（例如無效的佈線順序、窮舉策略超過上限）。
 - 種子只決定「同一狀態有多個等成本前驅時留哪一個」— 這樣備選方案保證等成本；在優先佇列鍵裡加雜湊試過無效（f 值本來就不同）— 不要改回在排序鍵裡加雜湊。
+- 啟發函數用 BFS 距離場 + 彎頭下界；seed ≠ 0 時展開完整個最佳平台 — 使用者決定：曼哈頓 + 彎頭下界只讓 s03 少 2%，BFS 讓 s14 從 190 萬降到 1.3 萬；
+  但啟發函數越準，A* 越會沿一側直衝終點、看不到另一側的等成本前驅，種子就選不到備選（s13 測試會失敗）— 不要拿掉最佳平台展開，
+  也不要只用「找到終點就停」去配合更準的啟發函數。
 - 失敗診斷每項單獨放寬，另有 `AllRelaxed`；只在證據充分時下結論 — 避免誤導 — 不要在 `AllRelaxed` 達到搜尋上限時宣稱「幾何上被阻隔」。
 - 多條管線：每條從乾淨的基底格子 Clone 後蓋上已成功的管線；Score 含大的失敗懲罰 — 順序評估之間不能互相污染、「少失敗」優先 — 不要直接在快取的基底格子上蓋章。
 - JSON 由 `JsonObj`／`JsonOut` 手寫讀寫，不用 `JsonSerializer` 序列化模型 — 錯誤要帶路徑一次回報、輸出要逐位元確定 — 不要改成反射式序列化。
@@ -176,6 +182,10 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - `Voxelizer.Build` 的 `Math.Max(..., eps)` 邊距 — 看起來多餘 — 邊距為 0 時 `distance < 0` 永遠不成立，會變成什麼都不擋。
 - `AStarRouter.RouteCore` 的「起點格不可再進入、終點格只能以抵達方向進入」— 看起來多餘 — 拿掉會出現穿過終點再回頭的自交路徑。
 - `AStarRouter.RouteCore` 的「禁止 180 度回頭」與彈出時再檢查抵達方向 — 變異檢查顯示拿掉不影響結果（等價變異）— 是防禦性寫法，不要刪。
+- `AStarRouter.RouteCore` 的 `if (seed == 0) break;` 與「終點格 continue」— 看起來可以直接 break — seed ≠ 0 要繼續展開最佳平台；
+  終點格不往外展開才不會產生穿過終點的路徑。拿掉會讓 `SeedAndAlternativesTests` 失敗（變異檢查確認過）。
+- `MinRemainingBends` 的 `- 1` 與規則 (3)（抵達方向的反向）— 改大一點就不可採納（`AStarOracleTests` 會抓到），改小只是變慢；
+  45 度方向集合必須重新推導，目前以 `ReferenceEquals(dset, DirectionSet.Axis6)` 擋住。
 - `RouteConstraints.MinStraightCells`、`Voxelizer.Dim` 的 `- 1e-9` — 看起來像魔術數字 — 擋浮點誤差，拿掉會讓 0.3／0.1 變成 4 格。
 - `RuleReportJson` 的四捨五入 — 記憶體中的 `RuleCheckResult` 沒有四捨五入 — 比較序列化前後的數值要用容差；不要把四捨五入搬進 `RuleChecker`。
 - `RouteResultJson`／`PlanJson`／`RuleReportJson` 的欄位順序與明確的 `null` — 看起來可以省略 — golden 檔逐位元比對，Dashboard 也依賴固定的形狀；改了要重產 golden 並先問使用者。

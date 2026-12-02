@@ -17,12 +17,17 @@ namespace PipingRouter.Engine.Routing;
 /// 元件序列索引（已放置到第幾個元件）預留在狀態裡，第一階段不使用。
 ///
 /// 成本（整數定點）= 長度權重 × 每步毫米數 + 彎頭權重 × 彎頭數 + 區域懲罰 × 進入 Penalized 格的次數。
-/// 啟發函數 = 曼哈頓距離 × 每步成本（可採納且一致）。
+/// 啟發函數 = 到終點的格數下界 × 每步成本 + 還需要的最少彎頭數 × 彎頭成本（可採納且一致）。
+/// 格數下界 = 從終點出發對自由格做 BFS 的最短格數（<see cref="DistanceField"/>，會繞過障礙物；
+/// 格子太大或到不了終點的格子退回曼哈頓距離）；彎頭下界見 <see cref="MinRemainingBends"/>（只用於 Axis6）。
 ///
 /// 確定性：鄰居展開順序固定；優先佇列的鍵 (f, 較大的 g 優先, 插入序號)。
 /// 種子只影響「同一個狀態有多個等成本前驅」時留哪一個：seed = 0 先發現者勝；
 /// seed ≠ 0 取 splitmix64(seed, 前驅, 狀態) 最小者。前驅的 g 一定嚴格小於該狀態的 g，
 /// 所以換前驅不會產生環、也不改變最佳成本，只會在多條等成本路徑之間做選擇——可用來產生備選方案。
+/// 啟發函數越準，A* 越會沿一側直接走到終點、看不到另一側的等成本前驅；所以 seed ≠ 0 時找到終點後不立刻停，
+/// 而是把 f 等於最佳成本的狀態全部展開完（「最佳平台」），讓每個狀態的等成本前驅都被比較過。
+/// seed = 0 不需要（先發現者勝），找到終點就停。
 /// </summary>
 public sealed class AStarRouter : IRouter
 {
@@ -102,22 +107,32 @@ public sealed class AStarRouter : IRouter
         var open = new PriorityQueue<OpenItem, OpenKey>();
         long seq = 0;
 
-        long H(int x, int y, int z) =>
-            (Math.Abs(x - goalCell.X) + Math.Abs(y - goalCell.Y) + Math.Abs(z - goalCell.Z)) * step;
+        // 彎頭下界只對 Axis6（每個彎頭 BendClass = 1）證明過；其他方向集合先不用（日後 45 度要重新推導）。
+        bool useBendBound = ReferenceEquals(dset, DirectionSet.Axis6);
+        int[]? dist = grid.CellCount <= MaxStatesForArrays ? DistanceField(grid, dset, goalCell) : null;
+        long H(int x, int y, int z, int dir)
+        {
+            int cells = dist?[x + grid.Nx * (y + grid.Ny * z)] ?? -1;
+            if (cells < 0) cells = Math.Abs(x - goalCell.X) + Math.Abs(y - goalCell.Y) + Math.Abs(z - goalCell.Z);
+            return cells * step + (useBendBound ? bend * MinRemainingBends(dset, goalCell.X - x, goalCell.Y - y, goalCell.Z - z, dir, anyArrival ? -1 : arriveDir) : 0);
+        }
 
         store.Set(startState, 0, -1);
         open.Enqueue(new OpenItem(startState, 0),
-            new OpenKey(H(startCell.X, startCell.Y, startCell.Z), 0, seq++));
+            new OpenKey(H(startCell.X, startCell.Y, startCell.Z, startDir), 0, seq++));
 
         long expanded = 0;
         int bestManhattan = int.MaxValue;
         CellIndex? closest = null;
         int goalState = -1;
 
-        while (open.TryDequeue(out var item, out _))
+        while (open.TryDequeue(out var item, out var key))
         {
             int s = item.State;
             if (store.IsClosed(s) || item.G > store.G(s)) continue;
+
+            // 最佳平台（seed ≠ 0）：f 超過最佳成本就停；上限到了也停（路徑已經有了，只是備選比較不完整）
+            if (goalState >= 0 && (key.F > store.G(goalState) || expanded >= config.Search.MaxExpandedNodes)) break;
 
             if (expanded >= config.Search.MaxExpandedNodes)
                 return Fail("SearchLimitExceeded",
@@ -136,10 +151,15 @@ public sealed class AStarRouter : IRouter
             int man = Math.Abs(cx - goalCell.X) + Math.Abs(cy - goalCell.Y) + Math.Abs(cz - goalCell.Z);
             if (man < bestManhattan) { bestManhattan = man; closest = new CellIndex(cx, cy, cz); }
 
-            if (linear == goalLinear && (anyArrival || d == arriveDir))
+            if (linear == goalLinear)
             {
-                goalState = s;
-                break;
+                // 終點格是端點專用：不從終點往外展開。第一個抵達的終點狀態就是答案（成本最佳）。
+                if (goalState < 0 && (anyArrival || d == arriveDir))
+                {
+                    goalState = s;
+                    if (seed == 0) break;
+                }
+                continue;
             }
 
             for (int nd = 0; nd < dset.Count; nd++)
@@ -174,7 +194,7 @@ public sealed class AStarRouter : IRouter
                 if (store.IsClosed(ns)) continue;
                 store.Set(ns, ng, s);
                 open.Enqueue(new OpenItem(ns, ng),
-                    new OpenKey(ng + H(next.X, next.Y, next.Z), -ng, seq++));
+                    new OpenKey(ng + H(next.X, next.Y, next.Z, nd), -ng, seq++));
             }
         }
 
@@ -259,6 +279,71 @@ public sealed class AStarRouter : IRouter
     {
         double x = Math.Round(v * CostUnits.Scale);
         return !double.IsFinite(x) || Math.Abs(x) > 1e15 ? -1 : (long)x;
+    }
+
+    /// <summary>
+    /// 從終點格出發、只走自由格（<see cref="VoxelGrid.IsBlocked"/> 為 false）的 BFS 最短格數；到不了的格子為 -1。
+    /// 這是忽略方向、彎頭、最小直管與端點規則的放寬問題，所以是真實步數的下界；相鄰自由格的值最多差 1，
+    /// 自由格之間的相鄰關係是對稱的，到得了與到不了的格子不會相鄰（因此退回曼哈頓距離也不破壞一致性）。
+    /// 展開順序固定（佇列 + 固定方向順序），結果與執行環境無關。
+    /// </summary>
+    internal static int[] DistanceField(VoxelGrid grid, DirectionSet dset, CellIndex goal)
+    {
+        var dist = new int[grid.CellCount];
+        Array.Fill(dist, -1);
+        var queue = new Queue<int>();
+        int g = grid.LinearIndex(goal);
+        dist[g] = 0;
+        queue.Enqueue(g);
+        while (queue.Count > 0)
+        {
+            int li = queue.Dequeue();
+            int x = li % grid.Nx, y = li / grid.Nx % grid.Ny, z = li / (grid.Nx * grid.Ny);
+            for (int k = 0; k < dset.Count; k++)
+            {
+                var n = new CellIndex(x + dset.StepX(k), y + dset.StepY(k), z + dset.StepZ(k));
+                if (grid.IsBlocked(n)) continue;
+                int nl = grid.LinearIndex(n);
+                if (dist[nl] >= 0) continue;
+                dist[nl] = dist[li] + 1;
+                queue.Enqueue(nl);
+            }
+        }
+        return dist;
+    }
+
+    /// <summary>
+    /// 從「目前行進方向 dir、到終點的格數位移 (dx, dy, dz)」出發，還需要的最少彎頭數（Axis6，忽略障礙物與最小直管）。
+    /// arrive = 抵達終點時必須的行進方向；-1 表示不要求。
+    ///
+    /// 設之後的移動方向序列為 m1..mL，F = 其中出現過的方向集合。彎頭數 = [m1 ≠ dir] + Σ[m(i+1) ≠ m(i)] ≥ |F ∪ {dir}| − 1
+    /// （序列裡每出現一個新方向至少要換一次方向）。F 一定包含：
+    ///  (1) 每個位移不為 0 的軸上、與位移同號的方向（否則到不了）；
+    ///  (2) 抵達方向 arrive（最後一步）；
+    ///  (3) 若 arrive 所在軸的位移為 0 或與 arrive 反號，還要有 −arrive（往 arrive 走過的要走回來，淨位移才對）。
+    /// 所以下界 = |必要方向 ∪ {dir}| − 1；已在終點格時為 0。
+    ///
+    /// 一致性（h(s) ≤ c(s, s') + h(s')）：沿方向 nd 走一步到 s' 時，s 的必要方向 ⊆ s' 的必要方向 ∪ {nd}
+    /// （逐項檢查 (1)(2)(3)；s' 是終點時 nd 必為抵達方向、位移恰為一步），
+    /// 因此 B(s) ≤ |B'集合 ∪ {nd} ∪ {dir}| − 1 ≤ [nd ≠ dir] + B(s')。曼哈頓部分每步最多減 1，所以整體仍一致。
+    /// </summary>
+    internal static int MinRemainingBends(DirectionSet dset, int dx, int dy, int dz, int dir, int arrive)
+    {
+        if (dx == 0 && dy == 0 && dz == 0) return 0;
+        int mask = 1 << dir;
+        for (int k = 0; k < dset.Count; k++)
+        {
+            // 方向 k 在其軸上的步進與該軸位移同號 → 必要方向 (1)
+            int along = dset.StepX(k) * dx + dset.StepY(k) * dy + dset.StepZ(k) * dz;
+            if (along > 0) mask |= 1 << k;
+        }
+        if (arrive >= 0)
+        {
+            mask |= 1 << arrive;                                                         // (2)
+            int along = dset.StepX(arrive) * dx + dset.StepY(arrive) * dy + dset.StepZ(arrive) * dz;
+            if (along <= 0) mask |= 1 << dset.Opposite(arrive);                          // (3)
+        }
+        return System.Numerics.BitOperations.PopCount((uint)mask) - 1;
     }
 
     private static double ManhattanMm(CellIndex a, CellIndex b, VoxelGrid g) =>
