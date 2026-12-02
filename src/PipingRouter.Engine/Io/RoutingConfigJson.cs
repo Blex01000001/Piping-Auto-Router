@@ -8,6 +8,12 @@ public static class RoutingConfigJson
     public static LoadResult<RoutingConfig> Load(string path) => JsonLoader.Load(path, Read);
     public static void Save(string path, RoutingConfig config) => JsonLoader.Save(path, Serialize(config));
 
+    private static readonly Dictionary<string, PlacementPreference> Preferences = new()
+    {
+        ["nearStart"] = PlacementPreference.NearStart,
+        ["nearEnd"] = PlacementPreference.NearEnd,
+    };
+
     private static RoutingConfig? Read(JsonObj root, IssueList issues)
     {
         int version = root.ReqInt("schemaVersion");
@@ -60,8 +66,24 @@ public static class RoutingConfigJson
             planning = new PlanningSettings(penalty);
         }
 
+        var prefs = new SortedDictionary<string, ComponentPreference>(StringComparer.Ordinal);
+        var cp = root.Obj("componentPreferences", false);
+        if (cp != null)
+        {
+            foreach (var key in cp.Keys.ToList())
+            {
+                var o = cp.Obj(key, true);
+                if (o == null) continue;
+                var prefer = o.ReqEnum("prefer", Preferences);
+                double wpm = o.ReqNum("weightPerMm");
+                if (o.Has("weightPerMm") && (!(wpm >= 0) || wpm > 1e6))
+                    o.Error("weightPerMm", "OutOfRange", "weightPerMm 必須 ≥ 0 且 ≤ 1e6");
+                prefs[key] = new ComponentPreference(prefer, wpm);
+            }
+        }
+
         bool diagnose = root.OptBool("diagnoseOnFailure", true);
-        return new RoutingConfig(version, voxel, weights, directions, search, diagnose) { Planning = planning };
+        return new RoutingConfig(version, voxel, weights, directions, search, diagnose) { Planning = planning, ComponentPreferences = prefs };
     }
 
     public static string Serialize(RoutingConfig c)
@@ -77,7 +99,13 @@ public static class RoutingConfigJson
             .Add("search", new JObj()
                 .Add("maxExpandedNodes", c.Search.MaxExpandedNodes)
                 .Add("seed", c.Search.Seed))
-            .Add("planning", new JObj().Add("failurePenalty", c.Planning.FailurePenalty))
+            .Add("planning", new JObj().Add("failurePenalty", c.Planning.FailurePenalty));
+        var prefs = new JObj();
+        foreach (var (type, p) in c.ComponentPreferences.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value)))
+            prefs.Add(type, new JObj()
+                .Add("prefer", p.Prefer == PlacementPreference.NearStart ? "nearStart" : "nearEnd")
+                .Add("weightPerMm", p.WeightPerMm));
+        root.Add("componentPreferences", prefs)
             .Add("diagnoseOnFailure", c.DiagnoseOnFailure);
         return JsonOut.Write(root);
     }

@@ -195,6 +195,23 @@ public class RouteResultJsonTests
     }
 
     [Fact]
+    public void OldFilesWithoutAPlacementCost_StillParse()
+    {
+        string old = Json("s02_open_one_bend").Replace("\n      \"placement\": 0,", "");
+        Assert.DoesNotContain("placement", old);
+        var r = RouteResultJson.Parse(old);
+        NoIssues(r);
+        Assert.Equal(0, r.Value!.Metrics!.Cost.Placement);
+    }
+
+    [Fact]
+    public void PlacementCost_IsPartOfTheTotalCheck()
+    {
+        string text = Json("s02_open_one_bend").Replace("\"placement\": 0,", "\"placement\": 7,");
+        HasError(RouteResultJson.Parse(text), "InvalidValue", "metrics.cost.total");
+    }
+
+    [Fact]
     public void OldFilesWithoutAComponentsField_StillParse()
     {
         string old = Json("s02_open_one_bend").Replace(",\n  \"components\": []", "");

@@ -120,6 +120,18 @@ internal static class RouteTestKit
         Assert.Equal(bends * (long)Math.Round(config.Weights.Bend * CostUnits.Scale), r.Metrics.Cost.Bend);
         Assert.Equal(zoneEntered * (long)Math.Round(config.Weights.ZonePenaltyPerCell * CostUnits.Scale), r.Metrics.Cost.Zone);
 
+        // 放置偏好成本：nearStart = 權重 × 起點到元件的距離；nearEnd = 權重 × 元件到終點的距離（以格為單位四捨五入，與定點一致）
+        long expectPlacement = 0;
+        foreach (var c in r.Components)
+        {
+            if (!config.ComponentPreferences.TryGetValue(c.Type, out var pref)) continue;
+            double sAt = Enumerable.Range(0, c.SegmentIndex).Sum(i => poly[i].DistanceTo(poly[i + 1])) + c.DistanceFromStartMm;
+            long stepsBefore = (long)Math.Round(sAt / grid.CellSize);
+            long steps = pref.Prefer == PlacementPreference.NearStart ? stepsBefore : cells.Count - 1 - stepsBefore;
+            expectPlacement += steps * (long)Math.Round(pref.WeightPerMm * grid.CellSize * CostUnits.Scale);
+        }
+        Assert.Equal(expectPlacement, r.Metrics.Cost.Placement);
+
         // 元件：數量、類型、id 依序列；沿流向位置遞增；每個都在某段內部（不在頂點或端點）
         Assert.Equal(line.ComponentSequence, r.Components.Select(c => c.Type));
         Assert.Equal(Enumerable.Range(1, r.Components.Count).Select(k => $"{line.Id}-C{k}"), r.Components.Select(c => c.Id));
@@ -267,6 +279,17 @@ internal static class RouteTestKit
             return !scene.Obstacles.Any(o => HandwheelGeometry.Overlaps(box, cyl, o.Shape, rules.EpsilonMm));
         }
 
+        // 放置偏好：這一步走完時已放 placed 個元件；nearStart 的元件還沒放、nearEnd 的元件已放 → 加 round(權重 × 格長 × 1000)
+        long Pref(int placed)
+        {
+            long sum = 0;
+            for (int i = 0; i < K; i++)
+                if (config.ComponentPreferences.TryGetValue(line.ComponentSequence[i], out var p)
+                    && (p.Prefer == PlacementPreference.NearStart ? i >= placed : i < placed))
+                    sum += (long)Math.Round(p.WeightPerMm * g.CellSize * CostUnits.Scale);
+            return sum;
+        }
+
         // 狀態 (格子, 方向, 距上一事件格數 dist, 已放 k, 事件 ev)
         long Key(CellIndex c, int dir, int dist, int k, int ev) =>
             ((((long)g.LinearIndex(c) * 6 + dir) * (cap + 1) + dist) * (K + 1) + k) * 3 + ev;
@@ -307,7 +330,7 @@ internal static class RouteTestKit
                 var next = place ? (n, nd, 1, cur.K + 1, Comp)
                     : nd == cur.Dir ? (n, nd, Math.Min(cur.Dist + 1, cap), cur.K, cur.Ev)
                     : (n, nd, 1, cur.K, Bend);
-                long nc = cost + step + (nd != cur.Dir ? bend : 0) + (g.IsPenalized(n) ? zone : 0);
+                long nc = cost + step + (nd != cur.Dir ? bend : 0) + (g.IsPenalized(n) ? zone : 0) + Pref(next.Item4);
                 long nk = Key(next.Item1, next.Item2, next.Item3, next.Item4, next.Item5);
                 if (best.TryGetValue(nk, out long old) && old <= nc) continue;
                 best[nk] = nc;

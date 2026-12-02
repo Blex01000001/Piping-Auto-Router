@@ -14,5 +14,15 @@
   "planning": {
     "failurePenalty": 1000000
   },
+  "componentPreferences": {
+    "checkValve": {
+      "prefer": "nearStart",
+      "weightPerMm": 0.01
+    },
+    "handValve": {
+      "prefer": "nearStart",
+      "weightPerMm": 0.01
+    }
+  },
   "diagnoseOnFailure": true
 }

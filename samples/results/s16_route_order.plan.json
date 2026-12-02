@@ -119,6 +119,7 @@
           "length": 8800000,
           "bend": 200000,
           "zone": 0,
+          "placement": 0,
           "total": 9000000
         }
       },
@@ -250,6 +251,7 @@
           "length": 8400000,
           "bend": 400000,
           "zone": 0,
+          "placement": 0,
           "total": 8800000
         }
       },

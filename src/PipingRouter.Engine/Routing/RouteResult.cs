@@ -77,9 +77,10 @@ public sealed record RouteDiagnosis(IReadOnlyList<RelaxationOutcome> Relaxations
     }
 }
 
-public sealed record RouteCost(long Length, long Bend, long Zone)
+/// <summary>成本分項（×1000 定點）。Placement = 元件放置偏好的成本（見 <see cref="ComponentPreference"/>），沒有偏好時為 0。</summary>
+public sealed record RouteCost(long Length, long Bend, long Zone, long Placement = 0)
 {
-    public long Total => Length + Bend + Zone;
+    public long Total => Length + Bend + Zone + Placement;
 }
 
 public sealed record RouteMetrics(double LengthMm, int BendCount, RouteCost Cost);

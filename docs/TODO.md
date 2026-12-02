@@ -17,8 +17,8 @@
 9. 【先討論】Dashboard 的「佈線」用 `RoutePlanner`，失敗診斷沒有需要重新體素化的「障礙物淨距」放寬（例如 s12b 直接佈線看不到「放寬淨距後有解」，開結果檔才看得到）。選項：只有一條管線時改用 `LineRouter.RouteAndCheck`，或讓 `RoutePlanner` 在第一條管線失敗時補做淨距放寬。
 10. 【先討論】Dashboard 佈線無法取消：Engine 沒有 `CancellationToken`（加的話要動 `IRouter`／`RoutePlanner` 介面）；s09 這類重場景會跑較久，期間按鈕停用。
 11. 【先討論】Dashboard 的自動化測試：另開 `tests/PipingRouter.Dashboard.Tests`（bUnit 是新套件）測 `ViewBuilder`／`DashboardService`，或把 Playwright 截圖檢查寫成可重跑的腳本。
-12. 【先討論】手輪淨空區與其他管線：佈線時只避開障礙物；多條管線時互相侵入淨空區只由整體計畫的規則報告（HandwheelClearance）抓出。要在搜尋中避開，需要把已佈管線的折線傳給 `IRouter`（改介面）。
-13. 【先討論】元件放置偏好：目前放置不加成本，等成本位置由種子挑；可考慮設定權重（例如手閥靠近起點、控制閥靠近操作區）。會新增設定欄位。
+12. 【先討論】手輪淨空區、元件本體與其他管線：佈線時只避開障礙物（與禁止的維修區）；多條管線時互相侵入淨空區或太靠近本體只由整體計畫的規則報告（HandwheelClearance、ComponentBody）抓出。要在搜尋中避開，需要把已佈管線的折線傳給 `IRouter`（改介面）。
+13. 【先討論】逐項指定放置偏好：偏好目前以元件類型為鍵，序列裡同一種元件出現兩次（例如頭尾各一個手閥）只能同一個偏好；逐項指定要改場景的 `componentSequence` 格式。
 
 ## 已知問題／限制
 

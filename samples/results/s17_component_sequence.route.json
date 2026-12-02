@@ -62,7 +62,8 @@
       "length": 4500000,
       "bend": 0,
       "zone": 0,
-      "total": 4500000
+      "placement": 43000,
+      "total": 4543000
     }
   },
   "gridSnap": {
@@ -80,7 +81,7 @@
       "type": "checkValve",
       "alongPolyline": {
         "segmentIndex": 0,
-        "distanceFromStartMm": 900
+        "distanceFromStartMm": 200
       }
     },
     {
@@ -88,7 +89,7 @@
       "type": "handValve",
       "alongPolyline": {
         "segmentIndex": 0,
-        "distanceFromStartMm": 1200
+        "distanceFromStartMm": 500
       }
     },
     {
@@ -96,7 +97,7 @@
       "type": "flowMeter",
       "alongPolyline": {
         "segmentIndex": 0,
-        "distanceFromStartMm": 2600
+        "distanceFromStartMm": 1900
       }
     },
     {
@@ -104,7 +105,7 @@
       "type": "controlValve",
       "alongPolyline": {
         "segmentIndex": 0,
-        "distanceFromStartMm": 3600
+        "distanceFromStartMm": 2900
       }
     },
     {
@@ -112,12 +113,12 @@
       "type": "handValve",
       "alongPolyline": {
         "segmentIndex": 0,
-        "distanceFromStartMm": 4300
+        "distanceFromStartMm": 3600
       }
     }
   ],
   "search": {
-    "expanded": 1099,
+    "expanded": 498,
     "seed": 0,
     "voxelSizeMm": 100,
     "minStraightCells": 3
@@ -134,14 +135,14 @@
           "L-001",
           "L-001-C1"
         ],
-        "location": [637.5, 350, 1050],
-        "measured": 775,
+        "location": [287.5, 350, 1050],
+        "measured": 75,
         "limit": {
           "min": 0,
           "max": null
         },
         "unit": "mm",
-        "message": "元件 L-001-C1（checkValve）上游直管段符合：775 mm ≥ 0 mm（0D）"
+        "message": "元件 L-001-C1（checkValve）上游直管段符合：75 mm ≥ 0 mm（0D）"
       },
       {
         "ruleId": "ComponentStraightRun",
@@ -152,7 +153,7 @@
           "L-001-C1",
           "L-001-C2"
         ],
-        "location": [1287.5, 350, 1050],
+        "location": [587.5, 350, 1050],
         "measured": 25,
         "limit": {
           "min": 0,
@@ -169,7 +170,7 @@
           "L-001",
           "L-001-C2"
         ],
-        "location": [1450, 350, 1300],
+        "location": [750, 350, 1300],
         "measured": 1300,
         "limit": {
           "min": 900,
@@ -186,7 +187,7 @@
           "L-001",
           "L-001-C2"
         ],
-        "location": [1450, 350, 1300],
+        "location": [750, 350, 1300],
         "measured": 0,
         "limit": {
           "min": null,
@@ -204,7 +205,7 @@
           "L-001-C3",
           "L-001-C2"
         ],
-        "location": [2125, 350, 1050],
+        "location": [1425, 350, 1050],
         "measured": 1050,
         "limit": {
           "min": 1000,
@@ -222,7 +223,7 @@
           "L-001-C3",
           "L-001-C4"
         ],
-        "location": [3325, 350, 1050],
+        "location": [2625, 350, 1050],
         "measured": 550,
         "limit": {
           "min": 500,
@@ -240,7 +241,7 @@
           "L-001-C4",
           "L-001-C3"
         ],
-        "location": [3325, 350, 1050],
+        "location": [2625, 350, 1050],
         "measured": 550,
         "limit": {
           "min": 200,
@@ -258,7 +259,7 @@
           "L-001-C4",
           "L-001-C5"
         ],
-        "location": [4250, 350, 1050],
+        "location": [3550, 350, 1050],
         "measured": 300,
         "limit": {
           "min": 300,
@@ -275,7 +276,7 @@
           "L-001",
           "L-001-C5"
         ],
-        "location": [4550, 350, 1300],
+        "location": [3850, 350, 1300],
         "measured": 1300,
         "limit": {
           "min": 900,
@@ -292,7 +293,7 @@
           "L-001",
           "L-001-C5"
         ],
-        "location": [4550, 350, 1300],
+        "location": [3850, 350, 1300],
         "measured": 0,
         "limit": {
           "min": null,

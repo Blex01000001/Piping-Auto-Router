@@ -21,7 +21,9 @@ namespace PipingRouter.Engine.Routing;
 /// 條件：與上一個事件的距離 ≥ 需求格數；手輪元件還要水平、高度合規、淨空區不碰障礙物；
 /// 有尺寸的元件本體不碰障礙物與禁止的維修區、且與障礙物淨距足夠（<see cref="ComponentSite"/>）。
 /// 轉彎條件依上一個事件而定：起點 → 不限；彎頭 → run ≥ N；元件 k → run ≥ ToBend(k)。
-/// 抵達終點必須 k = K，且若上一個事件是元件，距離 ≥ ToEnd(K−1)。放置本身不加成本（Q2：成本只看長度、彎頭、區域）。
+/// 抵達終點必須 k = K，且若上一個事件是元件，距離 ≥ ToEnd(K−1)。放置本身不加成本；
+/// 放置偏好（RoutingConfig.ComponentPreferences）以「每走一步」的非負成本實作：NearStart 的元件放下前、NearEnd 的元件放下後才算，
+/// 所以啟發函數（不含這項）仍可採納且一致。
 /// 沒有元件序列時 K = 0：進度維度只有 1、起點 run = N、事件一律視為「彎頭」，狀態編碼與以前完全相同。
 ///
 /// 成本（整數定點）= 長度權重 × 每步毫米數 + 彎頭權重 × 彎頭數 + 區域懲罰 × 進入 Penalized 格的次數。
@@ -34,7 +36,8 @@ namespace PipingRouter.Engine.Routing;
 /// seed ≠ 0 取 splitmix64(seed, 前驅, 狀態) 最小者。前驅的 g 一定嚴格小於該狀態的 g，
 /// 所以換前驅不會產生環、也不改變最佳成本，只會在多條等成本路徑之間做選擇——可用來產生備選方案。
 /// 啟發函數越準，A* 越會沿一側直接走到終點、看不到另一側的等成本前驅；所以 seed ≠ 0 時找到終點後不立刻停，
-/// 而是把 f 等於最佳成本的狀態全部展開完（「最佳平台」），讓每個狀態的等成本前驅都被比較過。
+/// 而是把 f 等於最佳成本的狀態全部展開完（「最佳平台」），讓每個狀態的等成本前驅都被比較過；
+/// 等成本的終點狀態（抵達時直管格數或事件種類不同）也以同一個雜湊挑選。
 /// seed = 0 不需要（先發現者勝），找到終點就停。
 /// </summary>
 public sealed class AStarRouter : IRouter
@@ -115,6 +118,15 @@ public sealed class AStarRouter : IRouter
             : new DictionaryStateStore();
 
         const int EvStart = 0, EvBend = 1, EvComp = 2;
+
+        // 放置偏好：已放 p 個元件時每走一步的成本（NearStart 的元件放下前、NearEnd 的元件放下後才算）
+        var prefStep = new long[compCount + 1];
+        if (plan != null)
+            for (int p = 0; p <= compCount; p++)
+                for (int i = 0; i < compCount; i++)
+                    if (config.ComponentPreferences.TryGetValue(plan.Types[i], out var pref)
+                        && (pref.Prefer == PlacementPreference.NearStart ? i >= p : i < p))
+                        prefStep[p] += Scaled(pref.WeightPerMm * grid.CellSize);
         int Phase(int k, int ev) => plan == null ? 0 : k * 3 + ev;
         int startState = plan == null
             ? layout.Encode(grid.LinearIndex(startCell), startDir, minRun)
@@ -207,11 +219,21 @@ public sealed class AStarRouter : IRouter
             if (linear == goalLinear)
             {
                 // 終點格是端點專用：不從終點往外展開。第一個抵達的終點狀態就是答案（成本最佳）。
-                if (goalState < 0 && (anyArrival || d == arriveDir) && placed == compCount
-                    && (ev != EvComp || distFromEvent >= plan!.ToEnd[compCount - 1]))
+                // 終點狀態可能不只一個（抵達時的直管格數、事件種類不同）：seed ≠ 0 時在最佳平台中
+                // 比較所有等成本的終點狀態，以雜湊挑一個（與挑前驅同一套規則）。
+                bool validGoal = (anyArrival || d == arriveDir) && placed == compCount
+                    && (ev != EvComp || distFromEvent >= plan!.ToEnd[compCount - 1]);
+                if (validGoal)
                 {
-                    goalState = s;
-                    if (seed == 0) break;
+                    if (goalState < 0)
+                    {
+                        goalState = s;
+                        if (seed == 0) break;
+                    }
+                    else if (item.G == store.G(goalState) && Tie(seed, -1, s) < Tie(seed, -1, goalState))
+                    {
+                        goalState = s;
+                    }
                 }
                 continue;
             }
@@ -261,6 +283,7 @@ public sealed class AStarRouter : IRouter
                 long cost = step;
                 cost += bend * dset.BendClass(d, nd);
                 if (grid.IsPenalized(next)) cost += zone;
+                cost += prefStep[place ? placed + 1 : placed];
 
                 long ng = item.G + cost;
                 long old = store.G(ns);
@@ -311,9 +334,10 @@ public sealed class AStarRouter : IRouter
         var polyline = new List<Vec3> { grid.CellCenter(cells[0]) };
         var components = new List<PlacedComponent>();
         int bends = 0;
-        long penalized = 0;
+        long penalized = 0, placementCost = 0;
         for (int i = 1; i < cells.Count; i++)
         {
+            placementCost += prefStep[placedAt[i]];
             if (dirs[i] != dirs[i - 1])
             {
                 bends++;
@@ -330,7 +354,7 @@ public sealed class AStarRouter : IRouter
         polyline.Add(grid.CellCenter(cells[^1]));
 
         int steps = cells.Count - 1;
-        var cost2 = new RouteCost(steps * step, bends * bend, penalized * zone);
+        var cost2 = new RouteCost(steps * step, bends * bend, penalized * zone, placementCost);
         var metrics = new RouteMetrics(steps * grid.CellSize, bends, cost2);
 
         var warnings = new List<RouteWarning>();

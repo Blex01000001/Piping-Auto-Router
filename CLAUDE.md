@@ -31,7 +31,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 |---|---|
 | `docs/TODO.md` | 目前狀態（待辦／已知問題／想法）；每次 commit 時同步更新 |
 | `config/rules.example.json` | 規則數值（範例）：淨距、最小直管、維修區策略、嚴重度、元件型錄 |
-| `config/routing.example.json` | 體素大小、成本權重、搜尋上限與種子、失敗懲罰、是否診斷 |
+| `config/routing.example.json` | 體素大小、成本權重、搜尋上限與種子、失敗懲罰、元件放置偏好、是否診斷 |
 | `samples/scenes/sNN_*.json` | 假場景；檔名前綴 sNN 被測試用來挑選／排除場景 |
 | `samples/results/*.json` | 範例輸出（給 Dashboard 開發直接讀取，同時是 golden 檔）：`*.route.json` 單條佈線結果、`*.plan.json`／`*.plan-failing.json` 多條管線整體結果、`*.rules.json` 人工管線的規則報告 |
 | `src/PipingRouter.Engine/Geometry/` | 向量、方塊、軸向圓柱、線段、膠囊體；`SegmentAabb`／`SegmentCylinder`／`SegmentSegment` 距離與相交；`ShapeDistance`（體素化用）、`ShapeOverlap`（手輪淨空用） |
@@ -84,8 +84,8 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   最小直管長度（RouteConstraints，來自規則設定）：N = max(1, ceil(最小直管mm / 格子mm))（向上取整，保守）；
   轉彎只在 run ≥ N 時允許，只約束「兩個彎頭之間」——起點接口段（初始 run = N）與抵達終點的最後一段不受限。
   狀態數 = 格子 × 6 × N，超過 int 範圍回報 GridTooLarge。
-  種子只影響「同一狀態有多個等成本前驅」時留哪一個（備選方案成本相同）。seed ≠ 0 時找到終點後繼續把 f = 最佳成本的狀態全部展開
-  （最佳平台），讓等成本前驅都被比較；seed = 0 找到終點就停。終點格的狀態不往外展開。(格子,方向) 狀態無法禁止自交，
+  種子只影響「同一狀態有多個等成本前驅」以及「多個等成本終點狀態（抵達時直管格數或事件不同）」時留哪一個（備選方案成本相同）。
+  seed ≠ 0 時找到終點後繼續把 f = 最佳成本的狀態全部展開（最佳平台），讓等成本前驅與終點狀態都被比較；seed = 0 找到終點就停。終點格的狀態不往外展開。(格子,方向) 狀態無法禁止自交，
   發生時以 RouteResult.Warnings 的 SelfOverlap 標示。起點與終點在格子層面不連通（`DistanceField` 的起點格為 -1）時不跑 A*，
   直接回傳 NoPathExists（expanded = 0；closestCell = 從起點對自由格洪水填充、到終點曼哈頓最近的格子，`ClosestReachable`，
   忽略方向與最小直管，所以可能比 A* 實際走得到的更近）；其餘無解（方向、最小直管造成的）仍由 A* 展開整個可達區判定。
@@ -124,7 +124,9 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   h = 本體長度 / 2，上下游 = 直管段倍數 × 外徑。手輪元件只能在水平段、高度合規、淨空區不碰障礙物；
   有尺寸的元件本體（`ComponentGeometry.BodyBox`：長沿管線、寬沿另一水平軸、高沿 Z，垂直管兩個水平方向取 max(寬, 高)）
   不碰障礙物且淨距 ≥ 管到障礙物淨距、不碰禁止的維修區（`ComponentSite`；不看其他管線，由規則報告抓）。
-  放置不加成本（由種子在等成本位置之間挑）。序列裡有型錄沒有的類型或缺少型錄／場景資訊 → InvalidInput。
+  放置偏好（RoutingConfig.ComponentPreferences，以類型為鍵）：nearStart = 元件放下前每走一步加 round(權重 × 格長 × 1000)，
+  nearEnd = 放下後每走一步加；非負成本，啟發函數不含它，仍可採納。成本記在 `RouteCost.Placement`（JSON `metrics.cost.placement`）。
+  範例值 0.01／mm 遠小於長度權重，只在等長路徑之間挑位置；沒有偏好的元件由種子在等成本位置之間挑。序列裡有型錄沒有的類型或缺少型錄／場景資訊 → InvalidInput。
   狀態 = (格子, 方向, 距上一事件格數, 進度 = 已放數 × 3 + 事件種類)；沒有元件時編碼與以前完全相同。
   結果放在 `RouteResult.Components`（id = 管線 id + `-C` + 序號），`ToPipe`／規則報告會一併檢查。
   失敗診斷在有元件時多三項：ComponentStraightRun（直管段倍數當 0，只留本體長度）、Handwheel（不檢查手輪）、ComponentBody（不檢查本體）；
@@ -168,7 +170,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 接口 `direction` = 接口外向法線（管線離開接口時行進的方向）— 起訖兩端用同一種語意 — 不要把終點的方向解讀成「抵達方向」。
 - 成本用整數定點（×1000，`CostUnits.Scale`）— 平手判斷與確定性 — 不要用 double 比較或累加成本。
 - 錯誤以結果回傳（`LoadResult`、`RouteFailure`），不丟例外 — 使用者要求「無解要有原因、不可當機」— 例外只用於程式員誤用（例如無效的佈線順序、窮舉策略超過上限）。
-- 種子只決定「同一狀態有多個等成本前驅時留哪一個」— 這樣備選方案保證等成本；在優先佇列鍵裡加雜湊試過無效（f 值本來就不同）— 不要改回在排序鍵裡加雜湊。
+- 種子只決定「同一狀態有多個等成本前驅時留哪一個」與「等成本終點狀態選哪個」— 這樣備選方案保證等成本；在優先佇列鍵裡加雜湊試過無效（f 值本來就不同）— 不要改回在排序鍵裡加雜湊。
 - 啟發函數用 BFS 距離場 + 彎頭下界；seed ≠ 0 時展開完整個最佳平台 — 使用者決定：曼哈頓 + 彎頭下界只讓 s03 少 2%，BFS 讓 s14 從 190 萬降到 1.3 萬；
   但啟發函數越準，A* 越會沿一側直衝終點、看不到另一側的等成本前驅，種子就選不到備選（s13 測試會失敗）— 不要拿掉最佳平台展開，
   也不要只用「找到終點就停」去配合更準的啟發函數。

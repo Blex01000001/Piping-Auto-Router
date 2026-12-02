@@ -33,11 +33,16 @@ public class SampleResultsTests
     [Fact]
     public void Golden_Route_S17_ComponentSequence()
     {
-        // 直線 45 格（4500 mm、0 彎頭）；5 個元件依序需要 2 + 3 + 14 + 10 + 7 格、最後手閥到終點 2 格，共 38 ≤ 45
+        // 直線 45 格（4500 mm、0 彎頭）；5 個元件依序需要 2 + 3 + 14 + 10 + 7 格、最後手閥到終點 2 格，共 38 ≤ 45。
+        // 範例偏好：逆止閥、手閥 nearStart（0.01／mm → 每格 1 成本 = 1000 定點）→ 全部擠到最前面：
+        // 逆止閥 2 格、手閥 5、流量計 19、控制閥 29、手閥 36（流量計與控制閥沒有偏好，但被第二個手閥往前拉）。
+        // 放置成本 = (2 + 5 + 36) × 1000 = 43000
         var s = LoadScene("s17_component_sequence");
         var r = LineRouter.RouteAndCheck(s, s.Lines[0], Example, Config);
-        Assert.Equal(Units(4500, 0), r.Metrics!.Cost.Total);
+        Assert.Equal(Units(4500, 0), r.Metrics!.Cost.Length + r.Metrics.Cost.Bend);
+        Assert.Equal(43_000, r.Metrics.Cost.Placement);
         Assert.Equal(s.Lines[0].ComponentSequence, r.Components.Select(c => c.Type));
+        Assert.Equal(new[] { 200.0, 500, 1900, 2900, 3600 }, r.Components.Select(c => c.DistanceFromStartMm));
         Assert.Empty(r.RuleReport!.Violations);
         GoldenFiles.Match("s17_component_sequence.route.json", RouteResultJson.Serialize(r));
     }

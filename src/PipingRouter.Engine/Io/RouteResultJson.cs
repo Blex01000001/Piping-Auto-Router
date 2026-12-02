@@ -49,6 +49,7 @@ public static class RouteResultJson
                     .Add("length", r.Metrics.Cost.Length)
                     .Add("bend", r.Metrics.Cost.Bend)
                     .Add("zone", r.Metrics.Cost.Zone)
+                    .Add("placement", r.Metrics.Cost.Placement)
                     .Add("total", r.Metrics.Cost.Total)))
             .Add("gridSnap", r.Snap == null ? null : new JObj()
                 .Add("startPort", JInline.Of(r.Snap.StartPort))
@@ -137,8 +138,10 @@ public static class RouteResultJson
             if (co != null)
             {
                 long l = co.ReqLong("length"), b = co.ReqLong("bend"), z = co.ReqLong("zone"), t = co.ReqLong("total");
-                if (co.Has("total") && t != l + b + z) co.Error("total", "InvalidValue", $"total ({t}) 必須等於 length+bend+zone ({l + b + z})");
-                cost = new RouteCost(l, b, z);
+                long p = co.OptLong("placement", 0);                 // 舊檔沒有 placement → 0
+                if (co.Has("total") && t != l + b + z + p)
+                    co.Error("total", "InvalidValue", $"total ({t}) 必須等於 length+bend+zone+placement ({l + b + z + p})");
+                cost = new RouteCost(l, b, z, p);
             }
             metrics = new RouteMetrics(mo.ReqNum("lengthMm"), mo.ReqInt("bendCount"), cost);
         }

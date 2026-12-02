@@ -70,6 +70,37 @@ public class ComponentRoutingTests
     }
 
     [Fact]
+    public void Preferences_PullComponentsTowardsTheChosenEnd()
+    {
+        // 40 格的通道（格 0..39）放一個控制閥：可放範圍 起點後 ceil(450)=5 格 ～ 終點前 ceil(550)=6 格 → 格 5..33
+        var (g, line) = Corridor(40, "controlValve");
+        RoutingConfig With(PlacementPreference p) => Config with
+        {
+            ComponentPreferences = new Dictionary<string, ComponentPreference> { ["controlValve"] = new(p, 0.01) },
+        };
+        // nearStart：放下前走 5 格 × (0.01 × 100 × 1000) = 5000；nearEnd：放下後走 39 − 33 = 6 格 → 6000
+        var near = new AStarRouter().Route(g, line, With(PlacementPreference.NearStart), Catalog());
+        Assert.Equal(500, near.Components.Single().DistanceFromStartMm, 9);
+        Assert.Equal(5000, near.Metrics!.Cost.Placement);
+        var far = new AStarRouter().Route(g, line, With(PlacementPreference.NearEnd), Catalog());
+        Assert.Equal(3300, far.Components.Single().DistanceFromStartMm, 9);
+        Assert.Equal(6000, far.Metrics!.Cost.Placement);
+        Assert.Equal(far.Metrics.Cost.Length + 6000, far.Metrics.Cost.Total);
+        Assert.Equal(ReferenceOptimumWithComponents(g, line, With(PlacementPreference.NearEnd), 3, Example, Scene()), far.Metrics.Cost.Total);
+    }
+
+    [Fact]
+    public void Preferences_NeverMakeThePathLonger()
+    {
+        // 偏好成本遠小於長度成本時，只在等長路徑中挑位置：有沒有偏好，長度與彎頭都相同
+        var scene = LoadScene("s17_component_sequence");
+        var with = LineRouter.Route(scene, scene.Lines[0], Example, Config);
+        var without = LineRouter.Route(scene, scene.Lines[0], Example, Config with { ComponentPreferences = new Dictionary<string, ComponentPreference>() });
+        Assert.Equal(without.Metrics!.Cost.Length + without.Metrics.Cost.Bend, with.Metrics!.Cost.Length + with.Metrics.Cost.Bend);
+        Assert.Equal(0, without.Metrics.Cost.Placement);
+    }
+
+    [Fact]
     public void ComponentsWithoutStraightRuns_StillNeedTheirBodyLength()
     {
         // 逆止閥 h = 125 → 起點到中心 ceil(125) = 2 格、中心到終點 2 格：4 格的通道（格 0..3）放不下、5 格剛好（格 2）

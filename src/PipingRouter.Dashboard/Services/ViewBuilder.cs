@@ -65,7 +65,7 @@ public static class ViewBuilder
             if (result.Metrics is { } m)
             {
                 info.Add($"長度 {N(m.LengthMm)} mm、彎頭 {m.BendCount} 個");
-                info.Add($"成本 {N((double)m.Cost.Total / CostUnits.Scale)}（長度 {N((double)m.Cost.Length / CostUnits.Scale)}、彎頭 {N((double)m.Cost.Bend / CostUnits.Scale)}、區域 {N((double)m.Cost.Zone / CostUnits.Scale)}）");
+                info.Add($"成本 {N((double)m.Cost.Total / CostUnits.Scale)}（長度 {N((double)m.Cost.Length / CostUnits.Scale)}、彎頭 {N((double)m.Cost.Bend / CostUnits.Scale)}、區域 {N((double)m.Cost.Zone / CostUnits.Scale)}、放置偏好 {N((double)m.Cost.Placement / CostUnits.Scale)}）");
             }
             info.Add($"折線 {result.Polyline.Count} 點、格子 {N(result.Search.VoxelSizeMm)} mm、種子 {result.Search.Seed}");
             if (result.Components.Count > 0)
