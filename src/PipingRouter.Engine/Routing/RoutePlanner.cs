@@ -12,7 +12,8 @@ namespace PipingRouter.Engine.Routing;
 ///  • 前面失敗的管線不佔位置（沒有路徑可蓋）；後面的管線只會被「成功」的管線擋住。
 ///  • 對同一個順序的結果有快取（Evaluate 重複呼叫不重算），EvaluationCount 是實際佈線過的不同順序數。
 ///  • 失敗診斷（RoutingConfig.DiagnoseOnFailure）沿用設定；做順序搜尋時建議關掉以節省時間。
-///    這裡的診斷只有同一格子上的放寬（最小直管、抵達方向），不含需要重新體素化的淨距放寬。
+///    診斷項目與 LineRouter 相同（含需要另一份格子的障礙物淨距與全部放寬），前面有成功的管線時另加
+///    OtherLines（忽略前面已佈的管線：有解代表被前面的管線擋住，換順序可能有解）。單條管線時結果與 LineRouter 逐位元相同。
 ///  • 不是執行緒安全的；同一個 planner 一次只給一個執行緒用。
 /// </summary>
 public sealed class RoutePlanner
@@ -25,6 +26,7 @@ public sealed class RoutePlanner
     private readonly RouteConstraints _constraints;
     private readonly long _penaltyUnits;
     private readonly Dictionary<double, VoxelizeResult> _baseGrids = new();
+    private readonly Dictionary<double, VoxelizeResult> _relaxedGrids = new();   // 障礙物淨距 = 0（只給失敗診斷用）
     private readonly Dictionary<string, PlanEvaluation> _memo = new(StringComparer.Ordinal);
 
     private readonly CancellationToken _cancellation;
@@ -129,8 +131,34 @@ public sealed class RoutePlanner
                 new RouteSearchInfo(0, _config.Search.Seed, _config.VoxelSizeMm));
         }
 
-        var grid = built.Grid.Clone();
-        var pipes = new List<PipeDef>(routed.Count);
+        var grid = Stamped(built.Grid, radius, routed, out var pipes);
+        var constraints = WithPipes(_constraints, pipes);
+        var result = _router.Route(grid, line, _config, constraints);
+
+        // 失敗診斷：與 LineRouter 相同的「另一份格子」放寬，另外加上「忽略前面已佈的管線」（前面有成功的管線時）
+        if (LineRouter.NeedsRegridDiagnosis(result, _config))
+        {
+            var relaxedRules = LineRouter.ClearanceRelaxed(_rules);
+            if (!_relaxedGrids.TryGetValue(radius, out var relaxed))
+                _relaxedGrids[radius] = relaxed = Voxelizer.Build(_scene, relaxedRules, _config.VoxelSizeMm, radius, _options);
+            var relaxedConstraints = RouteConstraints.From(relaxedRules, _scene);
+            result = LineRouter.AddRegridDiagnosis(result, line, _rules, _config, _router,
+                clearance: relaxed.Grid == null ? null
+                    : (Stamped(relaxed.Grid, radius, routed, out _), WithPipes(relaxedConstraints, pipes)),
+                otherLines: routed.Count == 0 ? null : (built.Grid, _constraints),
+                allRelaxed: relaxed.Grid == null ? null : (relaxed.Grid, relaxedConstraints));
+        }
+        return result;
+    }
+
+    private static RouteConstraints WithPipes(RouteConstraints c, List<PipeDef> pipes) =>
+        pipes.Count > 0 && c.Site is { } site ? c with { Site = site.WithPipes(pipes) } : c;
+
+    /// <summary>基底格子 Clone 後蓋上前面成功的管線與它們的元件（不改動基底格子）。</summary>
+    private VoxelGrid Stamped(VoxelGrid baseGrid, double radius, List<(LineRequest Line, RouteResult Result)> routed, out List<PipeDef> pipes)
+    {
+        var grid = baseGrid.Clone();
+        pipes = new List<PipeDef>(routed.Count);
         double ppClr = _rules.Clearance.PipeToPipeMinMm;
         foreach (var (prevLine, prev) in routed)
         {
@@ -147,10 +175,7 @@ public sealed class RoutePlanner
                 if (shapes.WheelCylinder is { } wc) grid.StampCylinder(wc, radius);
             }
         }
-        var constraints = pipes.Count > 0 && _constraints.Site is { } site
-            ? _constraints with { Site = site.WithPipes(pipes) }
-            : _constraints;
-        return _router.Route(grid, line, _config, constraints);
+        return grid;
     }
 
     private void ValidateOrder(IReadOnlyList<int> order)

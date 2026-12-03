@@ -96,8 +96,10 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 失敗診斷（RoutingConfig.DiagnoseOnFailure）：NoPathExists／StartBlocked／GoalBlocked 時，把條件各自單獨放寬、重跑一次搜尋，
   結果放在 RouteFailure.Diagnosis：MinStraight（最小直管 = 0）、ArrivalDirection（不要求抵達方向，AStarRouter 內以同一個格子重跑）、
   ComponentStraightRun／Handwheel／ComponentBody（只在有元件序列時，同一個格子重跑）、
-  Clearance（障礙物淨距 = 0，需重新體素化，由 LineRouter 補上）、AllRelaxed（全部放寬，用來區分「需要多項一起調整」與
-  「幾何上被阻隔」）。本來就已放寬的條件不列出。Summary 只在證據充分時下結論：AllRelaxed 以 NoPathExists 失敗才說「幾何上被阻隔」，
+  Clearance（障礙物淨距 = 0，需重新體素化）、OtherLines（只在 RoutePlanner 且前面有成功的管線時：忽略前面已佈的管線，
+  有解代表被前面的管線擋住、換順序可能有解）、AllRelaxed（全部放寬，也不蓋其他管線，用來區分「需要多項一起調整」與
+  「幾何上被阻隔」）。需要另一份格子的三項由 `LineRouter.AddRegridDiagnosis` 產生，LineRouter 與 RoutePlanner 共用，
+  所以單條管線時兩者結果逐位元相同（`PlannerDiagnosisTests`）；RoutePlanner 的 Clearance 格子仍蓋著前面的管線與元件。本來就已放寬的條件不列出。Summary 只在證據充分時下結論：AllRelaxed 以 NoPathExists 失敗才說「幾何上被阻隔」，
   達到搜尋上限者標示「無法判定」。SearchLimitExceeded 不做診斷。
   注意：保守式體素化可能比精確幾何多擋（例如縫隙差 1 mm），這種假性無解會由 Clearance 放寬後有解顯示出來（s12b）。
 - 佈線結果的 JSON（Io/RouteResultJson，讀寫皆有）：欄位順序固定、數字用最短可還原格式、不含任何耗時，
@@ -167,7 +169,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - **新增設定欄位** → 模型（`Rules/RuleConfig.cs` 或 `Routing/RoutingConfig.cs`）、對應的 `Io/*ConfigJson.cs` 的 `Read` 與 `Serialize`、`config/*.example.json` → 選填欄位要有預設值、數值要驗證範圍、範例值標示為範例 → 補「範例檔可讀」「來回一致」「缺省用預設」「超出範圍回報錯誤（含路徑）」的測試。
 - **改佈線演算法或成本** → `Routing/AStarRouter.cs` 的 `RouteCore`；同時更新測試的 `RouteTestKit.ReferenceOptimum`（照規格獨立重寫，不要呼叫 A* 的程式） → 保持確定性（不可依賴雜湊表列舉順序、不可用時間） → `AStarOracleTests` 必須一致；改啟發函數要維持可採納且一致（`AStarHeuristicTests` 窮舉檢查一致性）；golden 若變動，用 `UPDATE_GOLDEN=1 dotnet test --filter Golden_` 重產並逐檔確認 diff 合理。
 - **改輸出 JSON 格式** → 先問使用者；`Io/*Json.cs` 的 `ToObj`／`Read`（兩邊一起改）→ 新欄位用選填、`schemaVersion` 不變以相容舊檔；欄位順序固定 → 補來回一致與舊檔可讀的測試，重產 golden（`samples/results/` 也是 Dashboard 的範例輸入）。
-- **新增失敗診斷的放寬項** → 同一格子可做的放在 `AStarRouter.Diagnose`；要重新體素化的放在 `LineRouter.Route` 的診斷區塊 → 名稱要能讓 `RouteDiagnosis.Summarize` 組出句子；本來就已放寬的條件不要列 → 更新 `AStarDiagnosisTests` 的 `Ids(...)` 期望值與本檔的診斷說明。
+- **新增失敗診斷的放寬項** → 同一格子可做的放在 `AStarRouter.Diagnose`；要重新體素化的放在 `LineRouter.AddRegridDiagnosis`（LineRouter 與 RoutePlanner 共用） → 名稱要能讓 `RouteDiagnosis.Summarize` 組出句子；本來就已放寬的條件不要列 → 更新 `AStarDiagnosisTests` 的 `Ids(...)` 期望值與本檔的診斷說明。
 - **新增順序策略** → 實作 `IRouteOrderStrategy.Choose`（新檔放 `Routing/`） → 隨機性只能來自種子；不要修改 `RoutePlanner` 或 `IRouter` → 仿照 `RoutePlannerTests` 的自訂策略測試，並與 `ExhaustiveOrderStrategy` 比較 Score。
 - **改 Dashboard 畫面** → 頁面 `Components/Pages/Home.razor`；3D 要多畫東西時：`Services/ViewModel.cs` 加欄位 → `ViewBuilder.Build` 填值 → `wwwroot/js/viewer.js` 的 `setScene` 繪製（欄位名 camelCase 要一致）→ 判斷邏輯一律放 Engine，Dashboard 只轉換與顯示 → `dotnet build`，再啟動（`dotnet run --project src/PipingRouter.Dashboard --urls http://localhost:5239`）用 Playwright（`--use-gl=swiftshader`）操作 s15、s16、開啟結果檔並截圖檢查、確認瀏覽器主控台沒有錯誤。
 - **重產 golden／範例輸出** → `UPDATE_GOLDEN=1 dotnet test --filter Golden_` → golden 是被測程式自己產生的，**一定要人工檢查內容**（數值與手算一致、diff 只有預期的變化）再提交 → 不帶旗標再跑一次 `dotnet test`。

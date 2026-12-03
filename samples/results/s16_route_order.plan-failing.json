@@ -146,7 +146,38 @@
         "expanded": 0,
         "closestCell": null,
         "closestDistanceMm": null,
-        "diagnosis": null
+        "diagnosis": {
+          "summary": "放寬以下任一項即可找到路徑：已佈的其他管線。",
+          "relaxations": [
+            {
+              "id": "Clearance",
+              "name": "障礙物淨距",
+              "succeeds": false,
+              "bendCount": null,
+              "lengthMm": null,
+              "expanded": 0,
+              "failureCode": "GoalBlocked"
+            },
+            {
+              "id": "OtherLines",
+              "name": "已佈的其他管線",
+              "succeeds": true,
+              "bendCount": 8,
+              "lengthMm": 8400,
+              "expanded": 4874,
+              "failureCode": null
+            },
+            {
+              "id": "AllRelaxed",
+              "name": "全部條件",
+              "succeeds": true,
+              "bendCount": 0,
+              "lengthMm": 7000,
+              "expanded": 71,
+              "failureCode": null
+            }
+          ]
+        }
       },
       "polyline": [],
       "cells": [],
