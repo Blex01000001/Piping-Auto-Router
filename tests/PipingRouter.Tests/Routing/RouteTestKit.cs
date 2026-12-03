@@ -156,6 +156,9 @@ internal static class RouteTestKit
             RuleIds.HandwheelHeight, RuleIds.HandwheelClearance, RuleIds.UnsupportedComponent };
         if (rules.ServiceZonePolicy.Maintenance == ZonePolicy.Forbid && rules.ServiceZonePolicy.Operation == ZonePolicy.Forbid)
             ids.Add(RuleIds.ServiceZoneIntrusion);
+        if (!allowSelfOverlap) ids.Add(RuleIds.SelfCollision);     // 允許自交（只有警告）的對照測試不檢查
+        // 佈線器標了 SelfOverlap（重複經過同一格 → 兩段不相鄰的中心線相交）⇒ 規則檢查器必定報 SelfCollision
+        if (overlaps) Assert.Contains(report.Violations, v => v.RuleId == RuleIds.SelfCollision);
         var bad = report.Violations.Where(v => ids.Contains(v.RuleId)).ToList();
         Assert.True(bad.Count == 0, "精確檢查發現違規：\n" + string.Join("\n", bad.Select(Line)));
     }

@@ -71,8 +71,8 @@ public class BendRuleTests
     public void FoldBack180Degrees_CountsAsBend()
     {
         var report = CheckPts(V(0, 0, 0), V(1000, 0, 0), V(200, 0, 0), V(200, 500, 0));
-        // 彎頭在 s=1000 與 s=1800，間距 800
-        Assert.Empty(report.Violations);
+        // 彎頭在 s=1000 與 s=1800，間距 800（這條管線往回折、自己碰撞，那是 SelfCollision 的事，這裡只看彎頭規則）
+        Assert.DoesNotContain(report.Violations, v => v.RuleId == RuleIds.MinStraightBetweenBends);
         Assert.Equal(800, One(report, RuleIds.MinStraightBetweenBends).Measured!.Value, 6);
     }
 

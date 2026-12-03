@@ -254,6 +254,22 @@
         },
         "unit": "mm",
         "message": "管線 L-A 彎頭間直管符合（最短 700 mm ≥ 300 mm）"
+      },
+      {
+        "ruleId": "SelfCollision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A"
+        ],
+        "location": [3650, 2400, 1000],
+        "measured": 600,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-A 沒有自己碰撞（最緊為第 0 段與第 2 段，間隙 600 mm）"
       }
     ]
   }

@@ -8,14 +8,13 @@
 
 1. 【使用者】在本機 Windows + Visual Studio 開啟 `PipingAutoRouter.sln` 建置並測試；目前在 VS 建置失敗、原因未明，請回報 `dotnet --list-sdks` 與「錯誤清單」內容（懷疑 `global.json` 指定 .NET 8 SDK、本機只有 9／10）。建置成功後把 `PipingRouter.Dashboard` 設為啟動專案按 ▶。另外要看 golden 比對（`GoldenFiles.cs` 已把 `\r\n` 轉成 `\n`）與 `RepoPaths` 找 repo 根目錄。
 2. 【使用者】把雲端環境的安裝步驟存成 setup script：`apt-get update && apt-get install -y dotnet-sdk-8.0`（容器回收後要重裝）。這是環境設定，要在 claude.ai 的環境設定裡改，或由使用者同意 Claude 用環境工具提出變更。
-3. 【先討論】規則檢查器加「同一條管線非相鄰線段」的干涉／淨距（目前 `RuleChecker.PipePairs` 只比不同管線，自交只靠 `RouteResult.Warnings` 的 SelfOverlap）：會讓既有測試裡刻意折返或階梯狀的人工管線（例如 `BendRuleTests.FoldBack180Degrees_CountsAsBend`、`Staircase_ReportsEachShortRun`）多出違規，也會改變 `s15` 的 golden；要先決定相鄰幾段以內不比、是否只報干涉不報淨距。
-4. 【先討論】45 度彎頭：`DirectionSet` 新增方向集合、`BendClass` 區分 45／90 度、`RoutingConfigJson` 目前把 `"axis6+diag45"` 回報為 `NotSupported`。注意保守式體素化的保證（「相鄰自由格中心連線一定通過精確檢查」）只對軸向一步成立，斜向一步的連線會經過其他格子，需要重新證明或另外檢查。
-5. 【先討論】Dashboard 的自動化測試：另開 `tests/PipingRouter.Dashboard.Tests`（bUnit 是新套件）測 `ViewBuilder`／`DashboardService`，或把 Playwright 截圖檢查寫成可重跑的腳本。
-6. 【先討論】更多順序策略：遺傳演算法、MCTS，或「失敗的管線優先」之類的啟發式起點；可用 s18（與窮舉比）、s19（與退火比）評估。PlanJson 目前不記錄策略與評估次數，要記錄需改格式。
+3. 【先討論】45 度彎頭：`DirectionSet` 新增方向集合、`BendClass` 區分 45／90 度、`RoutingConfigJson` 目前把 `"axis6+diag45"` 回報為 `NotSupported`。注意保守式體素化的保證（「相鄰自由格中心連線一定通過精確檢查」）只對軸向一步成立，斜向一步的連線會經過其他格子，需要重新證明或另外檢查。
+4. 【先討論】Dashboard 的自動化測試：另開 `tests/PipingRouter.Dashboard.Tests`（bUnit 是新套件）測 `ViewBuilder`／`DashboardService`，或把 Playwright 截圖檢查寫成可重跑的腳本。
+5. 【先討論】更多順序策略：遺傳演算法、MCTS，或「失敗的管線優先」之類的啟發式起點；可用 s18（與窮舉比）、s19（與退火比）評估。PlanJson 目前不記錄策略與評估次數，要記錄需改格式。
 
 ## 已知問題／限制
 
-- 路徑可能自己和自己重疊：（格子, 方向, run）狀態的 A* 無法禁止自交；起點格／終點格已設為端點專用，其餘以 `RouteResult.Warnings` 的 `SelfOverlap` 標示（成功但實體上無效）。
+- 路徑可能自己和自己重疊（佈線器無法在搜尋中禁止；規則檢查器的 SelfCollision 會報 error）：（格子, 方向, run）狀態的 A* 無法禁止自交；起點格／終點格已設為端點專用，其餘以 `RouteResult.Warnings` 的 `SelfOverlap` 標示（成功但實體上無效）。
 - 保守式體素化會多擋：縫隙比精確幾何需要的寬度窄約 1 格以內時可能被判為無解（`s12b`：縫隙 399 mm 精確上可通過）；失敗診斷會顯示「放寬障礙物淨距後有解」。
 - 折線端點是格子中心，不是接口原座標；兩者最多差半格的 √3 倍（格子 100 mm 時約 87 mm），只記在 `RouteResult.Snap`。規則檢查也用格心折線。
 - 最小直管格數向上取整：格子不整除最小直管時會比需要的多繞（例如格子 130、最小直管 300 → 390）。
@@ -23,9 +22,9 @@
 - 搜尋效能：啟發函數已用 BFS 距離場 + 彎頭下界（s03 約 32 萬狀態、s14 約 1.3 萬），格子層面不連通的無解直接判定（s09／s12 展開 0）；但格子連通、因方向或最小直管而無解時仍要展開整個可達區；seed ≠ 0 會多展開整個最佳平台；狀態數 = 格子 × 6 × N，最小直管大、格子小時會很慢或回報 `GridTooLarge`；BFS 距離場與不連通判定只在格子數 ≤ 1600 萬時使用。
 - 不連通時的 `closestCell` 來自格子洪水填充（忽略方向與最小直管），可能比 A* 實際走得到的位置更接近終點。
 - 規則檢查的近似與限制：穿透時的 `measured` 只是「中心線距離 − 半徑」的估計；`Collision` 的位置落在距離為 0 區段的邊緣而非最深處；`HandwheelClearance` 的量測值是侵入物件數；垂直或傾斜管上的閥只回報 `UnsupportedComponent`；手輪偏移是世界座標（只支援朝上）。
-- 規則檢查器不比同一條管線的非相鄰線段（見待辦 6）。
 - `RouteAndCheck`／`RoutePlanner` 都不把 `scene.Pipes`（人工管線）當障礙，也不納入報告。
 - 場景的 `componentSequence` 讀檔時只檢查非空字串；型錄沒有的類型到佈線時才回報 InvalidInput。
+- 彎頭以尖角頂點建模：SelfCollision 對 Z／U 字轉折只看中間段是否 ≥ 外徑（含保溫），不考慮實際彎頭半徑。
 - 兩個閥的手輪淨空區互相重疊不算違規（視為共用操作空間）；元件對人工管線（scene.Pipes）在佈線時不檢查。
 - 元件本體是軸對齊方塊、以元件中心為中心（不含閥桿、法蘭等細節）；垂直管的本體兩個水平方向都取 max(寬, 高)；斜的人工管線上的元件不檢查本體。多條管線依序佈線時，後面的管線與元件會避開前面的管線與元件（前面的管線不知道後面的；順序由策略決定）；單條佈線（LineRouter）不看其他管線。
 - 元件佈線是保守的：元件到下一個彎頭至少要「最小直管」長（即使彎頭到元件那段已經夠長）；格數向上取整也會多要一點直管。

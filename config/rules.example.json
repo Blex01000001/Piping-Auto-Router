@@ -26,6 +26,7 @@
     "HandwheelHeight": "error",
     "MinClearance": "error",
     "MinStraightBetweenBends": "error",
+    "SelfCollision": "error",
     "ServiceZoneIntrusion": "error",
     "UnsupportedComponent": "warning"
   },

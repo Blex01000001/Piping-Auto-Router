@@ -37,7 +37,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 | `samples/results/*.json` | 範例輸出（給 Dashboard 開發直接讀取，同時是 golden 檔）：`*.route.json` 單條佈線結果、`*.plan.json`／`*.plan-failing.json` 多條管線整體結果、`*.rules.json` 人工管線的規則報告 |
 | `src/PipingRouter.Engine/Geometry/` | 向量、方塊、軸向圓柱、線段、膠囊體；`SegmentAabb`／`SegmentCylinder`／`SegmentSegment` 距離與相交；`ShapeDistance`（體素化用）、`ShapeOverlap`（手輪淨空用） |
 | `src/PipingRouter.Engine/Scene/SceneModel.cs` | 場景模型：障礙物、維修區、管線需求（`LineRequest`，含逐項放置偏好 `SequencePreferences`）、人工管線（`PipeDef`） |
-| `src/PipingRouter.Engine/Rules/RuleChecker.cs` | 精確規則檢查（干涉、淨距、維修區、彎頭間直管、元件直管段、手輪）；`RuleIds.cs` 規則 id；`RuleConfig.cs` 規則設定模型；`PolylineInfo.cs` 折線沿程參數化；`HandwheelGeometry.cs` 手輪中心／高度／淨空區、`ComponentGeometry.cs` 元件本體方塊（檢查器、佈線器、Dashboard 共用） |
+| `src/PipingRouter.Engine/Rules/RuleChecker.cs` | 精確規則檢查（干涉、淨距、維修區、彎頭間直管、自交、元件直管段、手輪、元件本體）；`RuleIds.cs` 規則 id；`RuleConfig.cs` 規則設定模型；`PolylineInfo.cs` 折線沿程參數化；`HandwheelGeometry.cs` 手輪中心／高度／淨空區、`ComponentGeometry.cs` 元件本體方塊（檢查器、佈線器、Dashboard 共用） |
 | `src/PipingRouter.Engine/Routing/Voxelizer.cs`、`VoxelGrid.cs` | 保守式體素化、格子（旗標、吸附、Clone、StampCapsule） |
 | `src/PipingRouter.Engine/Routing/AStarRouter.cs` | 單條管線軸向 A*（成本、啟發函數 `DistanceField`／`MinRemainingBends`、最小直管、接口方向、種子與最佳平台、同格子的失敗診斷） |
 | `src/PipingRouter.Engine/Routing/LineRouter.cs` | 一條管線的完整流程（建格子 → A* → 需重新體素化的診斷）、`RouteAndCheck`、`RouteAlternatives` |
@@ -149,6 +149,9 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   （本體對本體每一對只報一次：只比清單中排在後面的管線）、對禁止的維修區不可重疊；
   其他管線的元件本體侵入手輪淨空區算 HandwheelClearance 的侵入物（沒有新增規則 id，使用者決定）；
   量測值 = 間隙（重疊為 0），違規逐筆輸出、沒有違規時每條管線一筆最緊的通過紀錄；斜的線段與沒有尺寸的元件不檢查。
+- 規則 SelfCollision（RuleChecker.SelfCollisions）：同一條管線不相鄰（中間至少隔一段）的兩段，間隙 = 中心線距離 − 2 × 碰撞半徑 < 0 為碰撞
+  （貼合可以；同一條管線不要求淨距，使用者決定）；相鄰兩段往回折（夾角 > 90 度）也算，量測值為夾角、單位「度」。
+  沒有違規且有不相鄰線段時，每條管線一筆最緊的通過紀錄。佈線器的 SelfOverlap 警告 ⇒ 必有 SelfCollision 違規（`AssertValid` 檢查）。
 - 搜尋狀態編碼（Routing/StateLayout）：(格子, 方向, run, 元件序列進度 comp)；沒有元件序列時 comp 恆為 0、ComponentCount = 1。
   方向表（Routing/DirectionSet）：目前只有 Axis6；45 度日後新增方向集合並擴充 BendClass 即可，搜尋主體不用改。
 - 形狀重疊（Geometry/ShapeOverlap）的語意：兩形狀各內縮 eps 後做閉集合相交，貼合不算重疊。
@@ -245,6 +248,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - `s20` 的數字（A 管 z = 1050、B 管 x = 250、z = 1350）— 看起來隨意 — B 剛好穿過 A 手閥的淨空區，又剛好不受 A 的管與閥本體影響
   （格子方塊到 A 中心線 250 ≥ 200、到閥本體頂 150 = 邊距），兩個方向的手算期望值都依賴它。
 - `s17` 最後一個手閥是 `{ "type": "handValve", "prefer": "nearEnd" }` — 看起來和其他項格式不一致 — 是逐項偏好的示範，測試依賴它在 4300 mm。
+- `BendRuleTests.FoldBack180Degrees_CountsAsBend` 只看彎頭規則 — 那條人工管線往回折、本來就會被 SelfCollision 判碰撞 — 不要改回 `Assert.Empty(report.Violations)`。
 - `samples/scenes/` 的數字（例如 `s08b` 的 Y 方向只有 4 格寬、`s11` 的縫隙剛好 400、`s13` 的塔槽軸心在 y=2050）— 看起來很隨意 — 都是為了讓測試的手算期望值成立，改了會讓多個測試失敗。
 - `SampleFilesTests` — 每個場景檔必須「零警告」— 新場景的 `floorZ` 要在 bounds 的 Z 區間內、形狀不可超出 bounds。
 - `DeterminismTests`、`RouteAndCheckTests`、`SeedAndAlternativesTests` 依檔名前綴排除 `s09`／`s15`、`s14` 改用 200 mm 格子 — 是為了控制測試時間 — 新增很重的場景時照同樣方式處理。

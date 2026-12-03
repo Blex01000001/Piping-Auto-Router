@@ -329,6 +329,22 @@
         "message": "管線 L-A 彎頭間直管符合（最短 900 mm ≥ 300 mm）"
       },
       {
+        "ruleId": "SelfCollision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A"
+        ],
+        "location": [3650, 3200, 1000],
+        "measured": 800,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-A 沒有自己碰撞（最緊為第 0 段與第 2 段，間隙 800 mm）"
+      },
+      {
         "ruleId": "Collision",
         "isViolation": false,
         "severity": "error",
@@ -377,6 +393,22 @@
         },
         "unit": "mm",
         "message": "管線 L-B 彎頭間直管符合（最短 300 mm ≥ 300 mm）"
+      },
+      {
+        "ruleId": "SelfCollision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-B"
+        ],
+        "location": [3500, 2050, 1000],
+        "measured": 200,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-B 沒有自己碰撞（最緊為第 1 段與第 3 段，間隙 200 mm）"
       },
       {
         "ruleId": "Collision",

@@ -50,6 +50,7 @@ public static class RuleChecker
                 PipeVsObstacles(info);
                 PipeVsZones(info);
                 Bends(info);
+                SelfCollisions(info);
                 Components(info);
             }
             PipePairs(infos);
@@ -162,6 +163,72 @@ public static class RuleChecker
             if (!any)
                 Add(RuleIds.ServiceZoneIntrusion, false, new[] { pipe.Id, tightId }, tightLoc, tightGap, new RuleLimit(0, null), "mm",
                     $"管線 {pipe.Id} 未穿越維修／操作區（最近為 {tightId}，間隙 {F(tightGap)} mm）");
+        }
+
+        // =====================================================================
+        // 同一條管線自己碰撞
+        // =====================================================================
+        /// <summary>
+        /// 不相鄰（中間至少隔一段）的兩段：間隙 = 中心線距離 − 2 × 碰撞半徑，&lt; 0 為碰撞（貼合可以；同一條管線不要求淨距）。
+        /// 以尖角頂點建模時，Z 字或 U 字轉折的兩條腿距離 = 中間段長度，所以中間段 ≥ 外徑（含保溫）時不會被誤判。
+        /// 相鄰兩段往回折（夾角 &gt; 90 度）時兩段在折點附近必定重疊，也算碰撞（量測值為夾角）。
+        /// 沒有違規時，至少有一對不相鄰線段的管線輸出最緊的那一對作為通過紀錄。
+        /// </summary>
+        private void SelfCollisions(PolylineInfo info)
+        {
+            var pipe = info.Pipe;
+            int n = info.SegmentCount;
+            double twoR = 2 * pipe.CollisionRadiusMm;
+            bool any = false;
+            double tight = double.MaxValue;
+            Vec3 tightLoc = default;
+            string tightPair = "";
+
+            for (int i = 0; i + 1 < n; i++)
+            {
+                var a = info.Seg(i).Direction;
+                var b = info.Seg(i + 1).Direction;
+                double la = a.Length, lb = b.Length;
+                if (la <= 0 || lb <= 0) continue;
+                double cos = a.Dot(b) / (la * lb);
+                if (cos < -1e-9)
+                {
+                    any = true;
+                    double angle = Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI;
+                    Add(RuleIds.SelfCollision, true, new[] { pipe.Id }, pipe.Points[i + 1], angle, new RuleLimit(null, 90), "度",
+                        $"管線 {pipe.Id} 第 {i} 與第 {i + 1} 段往回折（夾角 {F(angle)} 度 > 90 度），兩段在折點附近重疊");
+                }
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = i + 2; j < n; j++)
+                {
+                    var si = info.Seg(i);
+                    var sj = info.Seg(j);
+                    var (t1, t2) = SegmentSegment.ClosestParameters(si, sj);
+                    var p = si.PointAt(t1);
+                    var q = sj.PointAt(t2);
+                    double gap = p.DistanceTo(q) - twoR;
+                    var mid = (p + q) * 0.5;
+                    if (gap < -_eps)
+                    {
+                        any = true;
+                        Add(RuleIds.SelfCollision, true, new[] { pipe.Id }, mid, gap, new RuleLimit(0, null), "mm",
+                            $"管線 {pipe.Id} 第 {i} 段與第 {j} 段碰撞（間隙 {F(gap)} mm，負值為重疊）");
+                    }
+                    else if (gap < tight)
+                    {
+                        tight = gap;
+                        tightLoc = mid;
+                        tightPair = $"第 {i} 段與第 {j} 段";
+                    }
+                }
+            }
+
+            if (!any && tight < double.MaxValue)
+                Add(RuleIds.SelfCollision, false, new[] { pipe.Id }, tightLoc, tight, new RuleLimit(0, null), "mm",
+                    $"管線 {pipe.Id} 沒有自己碰撞（最緊為{tightPair}，間隙 {F(tight)} mm）");
         }
 
         // =====================================================================
