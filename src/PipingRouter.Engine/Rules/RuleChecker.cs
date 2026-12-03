@@ -237,8 +237,15 @@ public static class RuleChecker
             ComponentBodies(info, spec, valid);
         }
 
+        private int PipeIndex(PipeDef p)
+        {
+            for (int i = 0; i < _pipes.Count; i++)
+                if (ReferenceEquals(_pipes[i], p)) return i;
+            return -1;
+        }
+
         /// <summary>
-        /// 元件本體（<see cref="ComponentGeometry.BodyBox"/>）對障礙物（管到障礙物淨距）、其他管線（管間淨距）的淨距，
+        /// 元件本體（<see cref="ComponentGeometry.BodyBox"/>）對障礙物（管到障礙物淨距）、其他管線與其上的元件本體（管間淨距）的淨距，
         /// 以及侵入策略為禁止的維修／操作區。違規逐筆輸出；整條管線沒有違規時輸出「餘裕最小」的那筆通過紀錄。
         /// 量測值 = 間隙（重疊時為 0；管線為中心線距離 − 管半徑，負值為穿透），限值 = 該淨距。
         /// </summary>
@@ -294,6 +301,12 @@ public static class RuleChecker
                     if (best == double.MaxValue) continue;
                     double gap = best - other.CollisionRadiusMm;
                     Consider(c, center, other.Id, "管線", gap < -_eps, gap, ppClr);
+
+                    // 其他管線的元件本體：保持管間淨距。每一對只檢查一次（只比清單中排在後面的管線），避免同一對重複報告
+                    if (PipeIndex(other) <= PipeIndex(pipe)) continue;
+                    foreach (var o in ComponentGeometry.ShapesOf(other, _rules))
+                        if (o.Body is { } ob2)
+                            Consider(c, center, o.Component.Id, "元件", ShapeOverlap.Overlaps(body, ob2, _eps), ShapeDistance.Between(body, ob2), ppClr);
                 }
                 foreach (var zone in _scene.ServiceZones)
                 {
@@ -416,6 +429,15 @@ public static class RuleChecker
                 {
                     intruders++;
                     ids.Add(other.Id);
+                }
+                // 其他管線的元件本體也不可侵入（貼合可以）
+                foreach (var o in ComponentGeometry.ShapesOf(other, _rules))
+                {
+                    if (o.Body is { } ob2 && HandwheelGeometry.Overlaps(zoneBox, zoneCyl, new BoxShape(ob2), _eps))
+                    {
+                        intruders++;
+                        ids.Add(o.Component.Id);
+                    }
                 }
             }
 

@@ -56,13 +56,15 @@ public sealed record RouteConstraints(double MinStraightBetweenBendsMm, bool Enf
 /// 元件放置判斷需要的場景資訊：地面高度、障礙物、維修／操作區與淨距。判斷公式與規則檢查器相同
 /// （<see cref="HandwheelGeometry"/>、<see cref="ComponentGeometry"/>）。
 /// 預設只看障礙物與維修區；多條管線依序佈線時，Planner 以 <see cref="WithPipes"/> 帶入「前面已佈好的管線」，
-/// 放置時也要求手輪淨空區不被它們侵入、本體與它們保持管間淨距（與規則檢查器的 HandwheelClearance／ComponentBody 相同）。
+/// 放置時也要求手輪淨空區不被它們（含它們的元件本體）侵入、本體與它們及它們的元件本體保持管間淨距、
+/// 本體不侵入它們的手輪淨空區（與規則檢查器的 HandwheelClearance／ComponentBody 相同）。
 /// </summary>
 public sealed class ComponentSite
 {
     private readonly SceneModel _scene;
     private readonly RuleConfig _rules;
     private readonly IReadOnlyList<PipeDef> _pipes;
+    private readonly IReadOnlyList<PlacedShapes> _otherShapes;   // 已佈管線上的元件（本體與手輪淨空區）
 
     public ComponentSite(SceneModel scene, RuleConfig rules) : this(scene, rules, Array.Empty<PipeDef>())
     {
@@ -73,6 +75,7 @@ public sealed class ComponentSite
         _scene = scene;
         _rules = rules;
         _pipes = pipes;
+        _otherShapes = pipes.SelectMany(p => ComponentGeometry.ShapesOf(p, rules)).ToList();
     }
 
     /// <summary>已佈好的其他管線（放置時要避開）。</summary>
@@ -110,6 +113,13 @@ public sealed class ComponentSite
             for (int i = 0; i + 1 < p.Points.Count; i++)
                 if (Geometry.SegmentAabb.Distance(new Geometry.Segment(p.Points[i], p.Points[i + 1]), body) - p.CollisionRadiusMm < ppClr - eps)
                     return false;
+        // 已佈管線上的元件：本體之間保持管間淨距；本體不可侵入它們的手輪淨空區（貼合可以）
+        foreach (var o in _otherShapes)
+        {
+            if (o.Body is { } ob && (Geometry.ShapeOverlap.Overlaps(body, ob, eps) || Geometry.ShapeDistance.Between(body, ob) < ppClr - eps))
+                return false;
+            if (HandwheelGeometry.Overlaps(o.WheelBox, o.WheelCylinder, new BoxShape(body), eps)) return false;
+        }
         return true;
     }
 
@@ -131,6 +141,9 @@ public sealed class ComponentSite
                             : double.MaxValue;
                 if (dist < p.CollisionRadiusMm - EpsilonMm) return false;
             }
+        // 已佈管線上的元件本體不可侵入這個手輪淨空區
+        foreach (var o in _otherShapes)
+            if (o.Body is { } ob && HandwheelGeometry.Overlaps(box, cyl, new BoxShape(ob), EpsilonMm)) return false;
         return true;
     }
 }

@@ -95,16 +95,16 @@
       "objectIds": [
         "P-OK",
         "HV-OK",
-        "P-HEIGHT"
+        "HV-HI"
       ],
       "location": [2500, 1000, 1200],
-      "measured": 855.538514,
+      "measured": 824.621125,
       "limit": {
         "min": 100,
         "max": null
       },
       "unit": "mm",
-      "message": "管線 P-OK 的元件本體淨距符合（最緊為 HV-OK 對 P-HEIGHT，855.539 mm ≥ 100 mm）"
+      "message": "管線 P-OK 的元件本體淨距符合（最緊為 HV-OK 對 HV-HI，824.621 mm ≥ 100 mm）"
     },
     {
       "ruleId": "Collision",

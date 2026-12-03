@@ -80,6 +80,34 @@ public class ComponentBodyTests
     }
 
     [Fact]
+    public void BodyToBodyOnAnotherPipe_UsesPipeToPipeClearance_AndIsReportedOnce()
+    {
+        // 管 Q 與 P 平行（y = d），控制閥同在 x = 2000：本體 y 間隙 = (d − 125) − 125 = d − 250。
+        // d = 350 → 100（剛好通過）；d = 349 → 99（違規）。管對管 249 − 100 = 149、P 本體到 Q 管 224 − 50 = 174，都不受影響。
+        PipeDef Q(double d) => Pipe("Q", 100, 0, new[] { V(0, d, 1000), V(4000, d, 1000) }, Comp("CQ", "controlValve", 0, 2000));
+        Assert.DoesNotContain(Body(Scene(pipes: new[] { P(), Q(350) })), r => r.IsViolation);
+        var bad = Body(Scene(pipes: new[] { P(), Q(349) })).Where(r => r.IsViolation).ToList();
+        var v = Assert.Single(bad);                                     // 只報一次（不會 CV 對 CQ、CQ 對 CV 各一筆）
+        Assert.Equal(new[] { "P", "CV", "CQ" }, v.ObjectIds);
+        Assert.Equal(99, v.Measured!.Value, 6);
+    }
+
+    [Fact]
+    public void BodyInsideAnotherValvesHandwheelZone_IsAHandwheelClearanceViolation()
+    {
+        // P 上的手閥在 x = 2000 → 手輪 (2000, 0, 1250)，淨空圓柱半徑 300、z ∈ [1150, 1350]。
+        // 管 Q 沿 Y、x = 2000，控制閥在 y = 0：本體高 400 → z ∈ [zq − 200, zq + 200]。
+        // zq = 1550 → 本體底 1350 貼著淨空區頂（不算侵入）；zq = 1549 → 重疊 1 mm（侵入）。Q 管本身離淨空區 ≥ 199，不侵入。
+        var p = Pipe("P", 100, 0, new[] { V(0, 0, 1000), V(4000, 0, 1000) }, Comp("HV", "handValve", 0, 2000));
+        PipeDef Q(double z) => Pipe("Q", 100, 0, new[] { V(2000, -1000, z), V(2000, 1000, z) }, Comp("CQ", "controlValve", 0, 1000));
+        var ok = Of(Check(Scene(pipes: new[] { p, Q(1550) })), RuleIds.HandwheelClearance);
+        Assert.DoesNotContain(ok, r => r.IsViolation);
+        var bad = Of(Check(Scene(pipes: new[] { p, Q(1549) })), RuleIds.HandwheelClearance).Single(r => r.IsViolation);
+        Assert.Contains("CQ", bad.ObjectIds);
+        Assert.Equal(1, bad.Measured!.Value, 6);                       // 侵入物件數
+    }
+
+    [Fact]
     public void ObliqueSegments_AndComponentsWithoutSize_AreNotChecked()
     {
         var oblique = Pipe("PO", 100, 0, new[] { V(0, 0, 1000), V(4000, 3000, 1000) }, Comp("CV", "controlValve", 0, 2500));

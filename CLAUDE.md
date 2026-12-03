@@ -116,7 +116,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 多條管線（Routing/RoutePlanner，預留給 MCTS／遺傳演算法／模擬退火）：依「佈線順序」逐條佈線；每條管線從乾淨的基底格子
   Clone 出來，蓋上前面「成功」的管線（VoxelGrid.StampCapsule，邊距 = 兩管半徑和 + 管間最小淨距；旗標 OtherPipe）
   與它們的元件（`ComponentGeometry.ShapesOf`；本體 StampBox 邊距 = 這條管半徑 + 管間淨距、手輪淨空區 StampBox／StampCylinder 邊距 = 這條管半徑；
-  旗標 OtherComponent），並把前面的管線放進這次約束的 `ComponentSite`，再交給 IRouter。元件對元件（本體對淨空區等）不檢查。PlanEvaluation.Score = 成功管線成本總和 + 失敗條數 × 失敗懲罰（設定檔 planning.failurePenalty，範例值 1,000,000，
+  旗標 OtherComponent），並把前面的管線放進這次約束的 `ComponentSite`，再交給 IRouter。兩個手輪淨空區互相重疊不算違規（共用操作空間）。PlanEvaluation.Score = 成功管線成本總和 + 失敗條數 × 失敗懲罰（設定檔 planning.failurePenalty，範例值 1,000,000，
   ×1000 定點）——懲罰要大到「少失敗」永遠優先於「少成本」，太小時失敗一條反而比繞路便宜（有測試示範）。
   順序由 IRouteOrderStrategy.Choose(lineCount, evaluate) 決定（內建：GivenOrder／FixedOrder／ExhaustiveOrder／AnnealingOrder；
   新策略只要實作這個介面，Router 與 Planner 都不用改）。Evaluate 對同一順序有快取；Results[i] 對應 scene.Lines[i]。
@@ -131,7 +131,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   h = 本體長度 / 2，上下游 = 直管段倍數 × 外徑。手輪元件只能在水平段、高度合規、淨空區不碰障礙物；
   有尺寸的元件本體（`ComponentGeometry.BodyBox`：長沿管線、寬沿另一水平軸、高沿 Z，垂直管兩個水平方向取 max(寬, 高)）
   不碰障礙物且淨距 ≥ 管到障礙物淨距、不碰禁止的維修區（`ComponentSite`）；多條管線時 Planner 以 `ComponentSite.WithPipes` 帶入前面已佈的管線，
-  手輪淨空區不可被它們侵入、本體與它們保持管間淨距（單條佈線不看其他管線）。
+  手輪淨空區不可被它們或它們的元件本體侵入、本體與它們及它們的元件本體保持管間淨距、本體不侵入它們的手輪淨空區（單條佈線不看其他管線）。
   放置偏好（RoutingConfig.ComponentPreferences，以類型為鍵）：nearStart = 元件放下前每走一步加 round(權重 × 格長 × 1000)，
   nearEnd = 放下後每走一步加；非負成本，啟發函數不含它，仍可採納。成本記在 `RouteCost.Placement`（JSON `metrics.cost.placement`）。
   範例值 0.01／mm 遠小於長度權重，只在等長路徑之間挑位置；沒有偏好的元件由種子在等成本位置之間挑。序列裡有型錄沒有的類型或缺少型錄／場景資訊 → InvalidInput。
@@ -139,7 +139,9 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   結果放在 `RouteResult.Components`（id = 管線 id + `-C` + 序號），`ToPipe`／規則報告會一併檢查。
   失敗診斷在有元件時多三項：ComponentStraightRun（直管段倍數當 0，只留本體長度）、Handwheel（不檢查手輪）、ComponentBody（不檢查本體）；
   Clearance 放寬也把本體淨距降為 0；AllRelaxed 包含全部。
-- 規則 ComponentBody（RuleChecker.ComponentBodies）：本體對障礙物用管到障礙物淨距、對其他管線用管間淨距、對禁止的維修區不可重疊；
+- 規則 ComponentBody（RuleChecker.ComponentBodies）：本體對障礙物用管到障礙物淨距、對其他管線與其他管線的元件本體用管間淨距
+  （本體對本體每一對只報一次：只比清單中排在後面的管線）、對禁止的維修區不可重疊；
+  其他管線的元件本體侵入手輪淨空區算 HandwheelClearance 的侵入物（沒有新增規則 id，使用者決定）；
   量測值 = 間隙（重疊為 0），違規逐筆輸出、沒有違規時每條管線一筆最緊的通過紀錄；斜的線段與沒有尺寸的元件不檢查。
 - 搜尋狀態編碼（Routing/StateLayout）：(格子, 方向, run, 元件序列進度 comp)；沒有元件序列時 comp 恆為 0、ComponentCount = 1。
   方向表（Routing/DirectionSet）：目前只有 Axis6；45 度日後新增方向集合並擴充 BendClass 即可，搜尋主體不用改。

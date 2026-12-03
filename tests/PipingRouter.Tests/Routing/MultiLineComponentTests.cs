@@ -70,6 +70,23 @@ public class MultiLineComponentTests
         Assert.False(SiteWith(Q(1249)).BodyAllows(V(0, 0, 1000), 0, ValveSize));
     }
 
+    [Fact]
+    public void Site_ChecksTheComponentsOfEarlierPipes()
+    {
+        // 前面的管線 Q（沿 X、y = 350、z = 1000）在 x = 0 有控制閥：本體 x ∈ [−250, 250]、y ∈ [225, 475]、z ∈ [800, 1200]。
+        // 要放的手閥（沿 X、中心 (0, 0, 1000)）本體 y ∈ [−100, 100] → 本體間隙 225 − 100 = 125 ≥ 100（可放）；
+        // 中心 y = 26 → 本體上緣 126 → 間隙 99（不可）。
+        var q = Pipe("Q", 100, 0, new[] { V(-2000, 350, 1000), V(2000, 350, 1000) }, Comp("CQ", "controlValve", 0, 2000));
+        Assert.True(SiteWith(q).BodyAllows(V(0, 0, 1000), 0, ValveSize));
+        Assert.False(SiteWith(q).BodyAllows(V(0, 26, 1000), 0, ValveSize));
+
+        // 手輪淨空區（圓柱半徑 300、z ∈ [1150, 1350]）被 Q 的控制閥本體侵入：Q 上移到 z = 1340 → 本體 z ∈ [1140, 1540]、y ∈ [225, 475]；
+        // 閥中心 (0, 0, 1000) 的淨空圓柱 y 到 300 → 與本體重疊 → 不可放。Q 在 z = 1000 時本體頂 1200 > 1150 也重疊 → 也不可。
+        // 改把閥中心放到 y = −80：圓柱 y 上緣 220 < 225 → 不重疊；本體上緣 20 → 與 Q（z = 1000）本體間隙 205 → 都可放。
+        Assert.False(SiteWith(q).Allows(V(0, 0, 1000), Wheel));
+        Assert.True(SiteWith(q).Allows(V(0, -80, 1000), Wheel));
+    }
+
     // -------------------------------------------------------------- s20：兩個方向都要避開
 
     private static PlanEvaluation Evaluate(RoutePlanner p, params int[] order) => p.AttachRuleReport(p.Evaluate(order));
