@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "name": "s17b 手閥放不下：場景只有 300 mm 高，手輪離地最多 500 mm（假資料）",
+  "isSynthetic": true,
+  "units": "mm",
+  "floorZ": 0,
+  "bounds": {
+    "min": [0, 0, 0],
+    "max": [3000, 700, 300]
+  },
+  "obstacles": [],
+  "serviceZones": [],
+  "lines": [
+    {
+      "id": "L-001",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [50, 350, 150],
+        "direction": "+X"
+      },
+      "end": {
+        "position": [2950, 350, 150],
+        "direction": "-X"
+      },
+      "componentSequence": ["checkValve", "handValve"]
+    }
+  ],
+  "pipes": []
+}

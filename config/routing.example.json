@@ -4,7 +4,8 @@
   "weights": {
     "length": 1,
     "bend": 50,
-    "zonePenaltyPerCell": 20
+    "zonePenaltyPerCell": 20,
+    "componentPlacementPerMm": 0.01
   },
   "directions": "axis6",
   "search": {
@@ -12,7 +13,23 @@
     "seed": 0
   },
   "planning": {
-    "failurePenalty": 1000000
+    "failurePenalty": 1000000,
+    "annealing": {
+      "maxEvaluations": 300,
+      "initialTemperature": 2000,
+      "finalTemperature": 10,
+      "seed": 0
+    }
+  },
+  "componentPreferences": {
+    "checkValve": {
+      "prefer": "nearStart",
+      "weightPerMm": 0.01
+    },
+    "handValve": {
+      "prefer": "nearStart",
+      "weightPerMm": 0.01
+    }
   },
   "diagnoseOnFailure": true
 }

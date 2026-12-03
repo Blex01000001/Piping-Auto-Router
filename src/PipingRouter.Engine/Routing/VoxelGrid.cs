@@ -7,7 +7,7 @@ public readonly record struct CellIndex(int X, int Y, int Z)
     public override string ToString() => $"({X},{Y},{Z})";
 }
 
-/// <summary>格子被標記的原因。IsBlocked = 有 Obstacle／Zone／OutsideBounds／OtherPipe 其一；Penalized 只用於成本。</summary>
+/// <summary>格子被標記的原因。IsBlocked = 有 Obstacle／Zone／OutsideBounds／OtherPipe／OtherComponent 其一；Penalized 只用於成本。</summary>
 [Flags]
 public enum CellFlags : byte
 {
@@ -19,6 +19,12 @@ public enum CellFlags : byte
 
     /// <summary>已佈好的其他管線及其管間淨距範圍（多條管線依序佈線時由 <see cref="VoxelGrid.StampCapsule"/> 標記）。</summary>
     OtherPipe = 16,
+
+    /// <summary>
+    /// 已佈好的其他管線上的元件：本體（邊距 = 這條管線半徑 + 管間淨距）與手輪淨空區（邊距 = 這條管線半徑）
+    /// （多條管線依序佈線時由 <see cref="VoxelGrid.StampBox"/>／<see cref="VoxelGrid.StampCylinder"/> 標記）。
+    /// </summary>
+    OtherComponent = 32,
 }
 
 /// <summary>
@@ -28,7 +34,7 @@ public enum CellFlags : byte
 /// </summary>
 public sealed class VoxelGrid
 {
-    private const CellFlags BlockedMask = CellFlags.Obstacle | CellFlags.Zone | CellFlags.OutsideBounds | CellFlags.OtherPipe;
+    private const CellFlags BlockedMask = CellFlags.Obstacle | CellFlags.Zone | CellFlags.OutsideBounds | CellFlags.OtherPipe | CellFlags.OtherComponent;
 
     private readonly byte[] _flags;
 
@@ -90,6 +96,40 @@ public sealed class VoxelGrid
                     int i = LinearIndex(c);
                     if (((CellFlags)_flags[i] & CellFlags.OtherPipe) == 0) added++;
                     _flags[i] |= (byte)CellFlags.OtherPipe;
+                }
+        return added;
+    }
+
+    /// <summary>
+    /// 把方塊（其他管線的元件本體或方塊淨空區）標成 OtherComponent：格子方塊到它的精確距離 &lt; margin 的格子都擋住。
+    /// 與障礙物相同的保守式判斷，所以新管線中心線（相鄰自由格中心的連線）離方塊 ≥ margin。回傳新標記的格子數；margin ≤ 0 不做事。
+    /// </summary>
+    public int StampBox(Aabb box, double margin) =>
+        StampShape(box, margin, cell => ShapeDistance.Between(cell, box));
+
+    /// <summary>把軸向圓柱（圓柱淨空區）標成 OtherComponent；規則同 <see cref="StampBox"/>。</summary>
+    public int StampCylinder(AxisCylinder cylinder, double margin) =>
+        StampShape(cylinder.Bounds, margin, cell => ShapeDistance.Between(cell, cylinder));
+
+    private int StampShape(Aabb bounds, double margin, Func<Aabb, double> distance)
+    {
+        if (!(margin > 0) || !double.IsFinite(margin)) return 0;
+        var reach = bounds.Inflate(margin);
+        if (!Voxelizer.Range(Origin.X, Nx, CellSize, reach.Min.X, reach.Max.X, out int x0, out int x1) ||
+            !Voxelizer.Range(Origin.Y, Ny, CellSize, reach.Min.Y, reach.Max.Y, out int y0, out int y1) ||
+            !Voxelizer.Range(Origin.Z, Nz, CellSize, reach.Min.Z, reach.Max.Z, out int z0, out int z1))
+            return 0;
+
+        int added = 0;
+        for (int z = z0; z <= z1; z++)
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    var c = new CellIndex(x, y, z);
+                    if (distance(CellBox(c)) >= margin) continue;
+                    int i = LinearIndex(c);
+                    if (((CellFlags)_flags[i] & CellFlags.OtherComponent) == 0) added++;
+                    _flags[i] |= (byte)CellFlags.OtherComponent;
                 }
         return added;
     }

@@ -1,0 +1,70 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* 3D 檢視器：資料轉換在 ViewBuilder，繪圖在 wwwroot/js/viewer.js。Model 換成新物件時才重畫；
+   Hidden（被隱藏的群組，見 ViewGroups）內容改變時只切換顯示。點選物件的資訊框由 viewer.js 自己處理。 *@
+<div class="viewer" @ref="_host"></div>
+
+@code {
+    [Parameter] public ViewScene? Model { get; set; }
+
+    [Parameter] public IReadOnlyCollection<string>? Hidden { get; set; }
+
+    private ElementReference _host;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _viewer;
+    private ViewScene? _shown;
+    private string? _hiddenKey;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
+            _viewer = await _module.InvokeAsync<IJSObjectReference>("create", _host);
+        }
+        if (_viewer == null) return;
+        bool redrawn = false;
+        if (!ReferenceEquals(Model, _shown))
+        {
+            _shown = Model;
+            await _viewer.InvokeVoidAsync("setScene", Model);
+            redrawn = true;
+        }
+        var hidden = (Hidden ?? Array.Empty<string>()).OrderBy(h => h, StringComparer.Ordinal).ToArray();
+        string key = string.Join("\n", hidden);
+        if (redrawn || key != _hiddenKey)
+        {
+            _hiddenKey = key;
+            await _viewer.InvokeVoidAsync("setHidden", (object)hidden);
+        }
+    }
+
+    /// <summary>把視角中心移到指定位置並閃爍標示（規則報告點選時用）。</summary>
+    public async Task FocusAsync(double[] position)
+    {
+        if (_viewer != null) await _viewer.InvokeVoidAsync("focus", position);
+    }
+
+    public async Task ResetViewAsync()
+    {
+        if (_viewer != null) await _viewer.InvokeVoidAsync("resetView");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_viewer != null)
+            {
+                await _viewer.InvokeVoidAsync("dispose");
+                await _viewer.DisposeAsync();
+            }
+            if (_module != null) await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // 連線已中斷（例如關閉分頁），瀏覽器端的資源會隨頁面一起釋放
+        }
+    }
+}

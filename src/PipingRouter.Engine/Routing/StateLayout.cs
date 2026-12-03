@@ -1,9 +1,9 @@
 namespace PipingRouter.Engine.Routing;
 
 /// <summary>
-/// 搜尋狀態的編碼：(格子, 方向, 連續直管格數 run ∈ [1,N], 元件序列索引 comp ∈ [0,ComponentCount))。
-/// 元件序列（逆止閥 → 手閥 → 流量計…）是後續階段：狀態裡先留好 comp 這一維，第一階段 ComponentCount = 1、comp 恆為 0，
-/// 到時候只要把 ComponentCount 改成「元件數 + 1」並在放置元件時遞增 comp，其他編碼邏輯不用動。
+/// 搜尋狀態的編碼：(格子, 方向, 連續直管格數 run ∈ [1,MinRun], 元件序列進度 comp ∈ [0,ComponentCount))。
+/// 沒有元件序列時 ComponentCount = 1、comp 恆為 0；有元件序列時 AStarRouter 把進度編成
+/// comp = 已放元件數 × 3 + 上一個事件種類（起點／彎頭／元件），MinRun 則是直管格數的上限（見 AStarRouter 的說明）。
 /// </summary>
 internal sealed class StateLayout
 {

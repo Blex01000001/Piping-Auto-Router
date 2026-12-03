@@ -68,6 +68,7 @@
       "length": 5000000,
       "bend": 50000,
       "zone": 0,
+      "placement": 0,
       "total": 5050000
     }
   },
@@ -80,6 +81,7 @@
     "endOffsetMm": 86.60254037844386
   },
   "warnings": [],
+  "components": [],
   "search": {
     "expanded": 51,
     "seed": 0,

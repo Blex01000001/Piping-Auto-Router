@@ -1,0 +1,246 @@
+{
+  "schemaVersion": 1,
+  "order": [
+    1,
+    0
+  ],
+  "failedCount": 0,
+  "routeCost": 5206000,
+  "penaltyCost": 0,
+  "score": 5206000,
+  "results": [
+    {
+      "lineId": "L-A",
+      "status": "Success",
+      "failure": null,
+      "polyline": [
+        [50, 1050, 1050],
+        [2950, 1050, 1050]
+      ],
+      "cells": [
+        [0, 10, 10],
+        [1, 10, 10],
+        [2, 10, 10],
+        [3, 10, 10],
+        [4, 10, 10],
+        [5, 10, 10],
+        [6, 10, 10],
+        [7, 10, 10],
+        [8, 10, 10],
+        [9, 10, 10],
+        [10, 10, 10],
+        [11, 10, 10],
+        [12, 10, 10],
+        [13, 10, 10],
+        [14, 10, 10],
+        [15, 10, 10],
+        [16, 10, 10],
+        [17, 10, 10],
+        [18, 10, 10],
+        [19, 10, 10],
+        [20, 10, 10],
+        [21, 10, 10],
+        [22, 10, 10],
+        [23, 10, 10],
+        [24, 10, 10],
+        [25, 10, 10],
+        [26, 10, 10],
+        [27, 10, 10],
+        [28, 10, 10],
+        [29, 10, 10]
+      ],
+      "metrics": {
+        "lengthMm": 2900,
+        "bendCount": 0,
+        "cost": {
+          "length": 2900000,
+          "bend": 0,
+          "zone": 0,
+          "placement": 6000,
+          "total": 2906000
+        }
+      },
+      "gridSnap": {
+        "startPort": [50, 1050, 1050],
+        "startCell": [0, 10, 10],
+        "startOffsetMm": 0,
+        "endPort": [2950, 1050, 1050],
+        "endCell": [29, 10, 10],
+        "endOffsetMm": 0
+      },
+      "warnings": [],
+      "components": [
+        {
+          "id": "L-A-C1",
+          "type": "handValve",
+          "alongPolyline": {
+            "segmentIndex": 0,
+            "distanceFromStartMm": 600
+          }
+        }
+      ],
+      "search": {
+        "expanded": 30,
+        "seed": 0,
+        "voxelSizeMm": 100,
+        "minStraightCells": 3
+      },
+      "ruleReport": null
+    },
+    {
+      "lineId": "L-B",
+      "status": "Success",
+      "failure": null,
+      "polyline": [
+        [250, 50, 1350],
+        [250, 2350, 1350]
+      ],
+      "cells": [
+        [2, 0, 13],
+        [2, 1, 13],
+        [2, 2, 13],
+        [2, 3, 13],
+        [2, 4, 13],
+        [2, 5, 13],
+        [2, 6, 13],
+        [2, 7, 13],
+        [2, 8, 13],
+        [2, 9, 13],
+        [2, 10, 13],
+        [2, 11, 13],
+        [2, 12, 13],
+        [2, 13, 13],
+        [2, 14, 13],
+        [2, 15, 13],
+        [2, 16, 13],
+        [2, 17, 13],
+        [2, 18, 13],
+        [2, 19, 13],
+        [2, 20, 13],
+        [2, 21, 13],
+        [2, 22, 13],
+        [2, 23, 13]
+      ],
+      "metrics": {
+        "lengthMm": 2300,
+        "bendCount": 0,
+        "cost": {
+          "length": 2300000,
+          "bend": 0,
+          "zone": 0,
+          "placement": 0,
+          "total": 2300000
+        }
+      },
+      "gridSnap": {
+        "startPort": [250, 50, 1350],
+        "startCell": [2, 0, 13],
+        "startOffsetMm": 0,
+        "endPort": [250, 2350, 1350],
+        "endCell": [2, 23, 13],
+        "endOffsetMm": 0
+      },
+      "warnings": [],
+      "components": [],
+      "search": {
+        "expanded": 24,
+        "seed": 0,
+        "voxelSizeMm": 100,
+        "minStraightCells": 3
+      },
+      "ruleReport": null
+    }
+  ],
+  "ruleReport": {
+    "errorCount": 0,
+    "warningCount": 0,
+    "results": [
+      {
+        "ruleId": "HandwheelHeight",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A",
+          "L-A-C1"
+        ],
+        "location": [650, 1050, 1300],
+        "measured": 1300,
+        "limit": {
+          "min": 900,
+          "max": 1500
+        },
+        "unit": "mm",
+        "message": "元件 L-A-C1 手輪中心離地 1300 mm，在範圍 900–1500 mm 內"
+      },
+      {
+        "ruleId": "HandwheelClearance",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A",
+          "L-A-C1"
+        ],
+        "location": [650, 1050, 1300],
+        "measured": 0,
+        "limit": {
+          "min": null,
+          "max": 0
+        },
+        "unit": "個",
+        "message": "元件 L-A-C1 手輪淨空區內無侵入物件"
+      },
+      {
+        "ruleId": "ComponentBody",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A",
+          "L-A-C1",
+          "L-B"
+        ],
+        "location": [650, 1050, 1050],
+        "measured": 270.156212,
+        "limit": {
+          "min": 100,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-A 的元件本體淨距符合（最緊為 L-A-C1 對 L-B，270.156 mm ≥ 100 mm）"
+      },
+      {
+        "ruleId": "Collision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A",
+          "L-B"
+        ],
+        "location": [250, 1050, 1200],
+        "measured": 200,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線之間無干涉（最近為 L-A 與 L-B，間隙 200 mm）"
+      },
+      {
+        "ruleId": "MinClearance",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A",
+          "L-B"
+        ],
+        "location": [250, 1050, 1200],
+        "measured": 200,
+        "limit": {
+          "min": 100,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線之間淨距符合（最緊 200 mm ≥ 100 mm）"
+      }
+    ]
+  }
+}

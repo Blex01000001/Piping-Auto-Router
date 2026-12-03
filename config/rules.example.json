@@ -18,6 +18,7 @@
   },
   "severities": {
     "Collision": "error",
+    "ComponentBody": "error",
     "ComponentStraightRun": "error",
     "ControlValveStraightRun": "error",
     "FlowMeterStraightRun": "error",
@@ -25,6 +26,7 @@
     "HandwheelHeight": "error",
     "MinClearance": "error",
     "MinStraightBetweenBends": "error",
+    "SelfCollision": "error",
     "ServiceZoneIntrusion": "error",
     "UnsupportedComponent": "warning"
   },

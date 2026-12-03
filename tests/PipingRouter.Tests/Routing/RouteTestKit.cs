@@ -120,12 +120,45 @@ internal static class RouteTestKit
         Assert.Equal(bends * (long)Math.Round(config.Weights.Bend * CostUnits.Scale), r.Metrics.Cost.Bend);
         Assert.Equal(zoneEntered * (long)Math.Round(config.Weights.ZonePenaltyPerCell * CostUnits.Scale), r.Metrics.Cost.Zone);
 
-        // 精確規則檢查（連續座標）：格子層通過的路徑不應有干涉、淨距或維修區違規
-        var pipe = new PipeDef(line.Id, null, line.OuterDiameterMm, line.InsulationThicknessMm, poly, Array.Empty<PlacedComponent>());
+        // 放置偏好成本：nearStart = 權重 × 起點到元件的距離；nearEnd = 權重 × 元件到終點的距離（以格為單位四捨五入，與定點一致）
+        long expectPlacement = 0;
+        for (int k = 0; k < r.Components.Count; k++)
+        {
+            var c = r.Components[k];
+            var (prefer, weight) = ExpectedPreference(line, k, config);
+            if (prefer == PlacementPreference.None) continue;
+            double sAt = Enumerable.Range(0, c.SegmentIndex).Sum(i => poly[i].DistanceTo(poly[i + 1])) + c.DistanceFromStartMm;
+            long stepsBefore = (long)Math.Round(sAt / grid.CellSize);
+            long steps = prefer == PlacementPreference.NearStart ? stepsBefore : cells.Count - 1 - stepsBefore;
+            expectPlacement += steps * (long)Math.Round(weight * grid.CellSize * CostUnits.Scale);
+        }
+        Assert.Equal(expectPlacement, r.Metrics.Cost.Placement);
+
+        // 元件：數量、類型、id 依序列；沿流向位置遞增；每個都在某段內部（不在頂點或端點）
+        Assert.Equal(line.ComponentSequence, r.Components.Select(c => c.Type));
+        Assert.Equal(Enumerable.Range(1, r.Components.Count).Select(k => $"{line.Id}-C{k}"), r.Components.Select(c => c.Id));
+        double prevS = -1;
+        foreach (var c in r.Components)
+        {
+            Assert.InRange(c.SegmentIndex, 0, poly.Count - 2);
+            double segLen = poly[c.SegmentIndex].DistanceTo(poly[c.SegmentIndex + 1]);
+            Assert.True(c.DistanceFromStartMm > 1e-9 && c.DistanceFromStartMm < segLen - 1e-9, $"元件 {c.Id} 不在線段內部");
+            double sAlong = Enumerable.Range(0, c.SegmentIndex).Sum(i => poly[i].DistanceTo(poly[i + 1])) + c.DistanceFromStartMm;
+            Assert.True(sAlong > prevS, $"元件 {c.Id} 沒有沿流向排列");
+            prevS = sAlong;
+        }
+
+        // 精確規則檢查（連續座標）：格子層通過的路徑不應有干涉、淨距或維修區違規，元件也不應違反直管段與手輪規則
+        var pipe = new PipeDef(line.Id, null, line.OuterDiameterMm, line.InsulationThicknessMm, poly, r.Components);
         var report = RuleChecker.Check(scene, rules, new[] { pipe });
-        var ids = new List<string> { RuleIds.Collision, RuleIds.MinClearance, RuleIds.MinStraightBetweenBends };
+        var ids = new List<string> { RuleIds.Collision, RuleIds.MinClearance, RuleIds.MinStraightBetweenBends,
+            RuleIds.ComponentStraightRun, RuleIds.ControlValveStraightRun, RuleIds.FlowMeterStraightRun,
+            RuleIds.HandwheelHeight, RuleIds.HandwheelClearance, RuleIds.UnsupportedComponent };
         if (rules.ServiceZonePolicy.Maintenance == ZonePolicy.Forbid && rules.ServiceZonePolicy.Operation == ZonePolicy.Forbid)
             ids.Add(RuleIds.ServiceZoneIntrusion);
+        if (!allowSelfOverlap) ids.Add(RuleIds.SelfCollision);     // 允許自交（只有警告）的對照測試不檢查
+        // 佈線器標了 SelfOverlap（重複經過同一格 → 兩段不相鄰的中心線相交）⇒ 規則檢查器必定報 SelfCollision
+        if (overlaps) Assert.Contains(report.Violations, v => v.RuleId == RuleIds.SelfCollision);
         var bad = report.Violations.Where(v => ids.Contains(v.RuleId)).ToList();
         Assert.True(bad.Count == 0, "精確檢查發現違規：\n" + string.Join("\n", bad.Select(Line)));
     }
@@ -184,6 +217,148 @@ internal static class RouteTestKit
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// 有元件序列時的獨立參考解（Dijkstra，照規格重寫，不呼叫 A* 或 ComponentPlan）。最佳成本，無解回傳 null。
+    /// 規格：元件中心在格子中心、在直管段內部（放下後沿原方向前進一步）；相鄰事件（起點、彎頭、元件、終點）之間的格數需求：
+    /// 起點／彎頭→元件 ceil(h+上游)、元件→元件 ceil(h1+h2+max(下游1, 上游2))、元件→終點 ceil(h+下游)、
+    /// 元件→彎頭 max(ceil(h+下游), 最小直管格數)、彎頭→彎頭 最小直管格數（皆至少 1）；手輪元件只能在水平段，
+    /// 高度與淨空區（只看障礙物）合規；有尺寸的元件本體（長沿管線、寬沿另一水平軸、高沿 Z；垂直管兩個水平方向取 max(寬, 高)）
+    /// 不與障礙物重疊、到障礙物的距離 ≥ 管到障礙物淨距，也不與禁止的維修區重疊；終點要所有元件都已放置。
+    /// </summary>
+    public static long? ReferenceOptimumWithComponents(VoxelGrid g, LineRequest line, RoutingConfig config, int minCells,
+        RuleConfig rules, SceneModel scene)
+    {
+        if (!g.TrySnap(line.Start.Position, out var s, out _) || !g.TrySnap(line.End.Position, out var e, out _)) return null;
+        if (g.IsBlocked(s) || g.IsBlocked(e) || s == e) return null;
+        minCells = Math.Max(1, minCells);
+        int K = line.ComponentSequence.Count;
+        var specs = line.ComponentSequence.Select(t => rules.ComponentTypes[t]).ToArray();
+        double D = line.OuterDiameterMm;
+        double H(int k) => (specs[k].Size?.LengthMm ?? 0) / 2;
+        double Up(int k) => (specs[k].StraightRun?.UpstreamDiameters ?? 0) * D;
+        double Down(int k) => (specs[k].StraightRun?.DownstreamDiameters ?? 0) * D;
+        int C(double mm) => Math.Max(1, (int)Math.Ceiling(mm / g.CellSize - 1e-9));
+
+        long step = (long)Math.Round(config.Weights.Length * g.CellSize * CostUnits.Scale);
+        long bend = (long)Math.Round(config.Weights.Bend * CostUnits.Scale);
+        long zone = (long)Math.Round(config.Weights.ZonePenaltyPerCell * CostUnits.Scale);
+        int startDir = (int)line.Start.Direction, arrive = (int)line.End.Direction.Opposite();
+        const int Start = 0, Bend = 1, Comp = 2;
+        int cap = 2;
+        for (int k = 0; k < K; k++)
+            cap = Math.Max(cap, Math.Max(C(H(k) + Up(k)), C(H(k) + Down(k))) + 1);
+        for (int k = 1; k < K; k++) cap = Math.Max(cap, C(H(k - 1) + H(k) + Math.Max(Down(k - 1), Up(k))) + 1);
+        cap = Math.Max(cap, minCells + 1);
+
+        bool WheelOk(int k, CellIndex c, int dir)
+        {
+            if (specs[k].Size is { } sz)
+            {
+                var ctr = g.CellCenter(c);
+                double ex = dir < 2 ? sz.LengthMm : dir < 4 ? sz.WidthMm : Math.Max(sz.WidthMm, sz.HeightMm);
+                double ey = dir < 2 ? sz.WidthMm : dir < 4 ? sz.LengthMm : Math.Max(sz.WidthMm, sz.HeightMm);
+                double ez = dir < 4 ? sz.HeightMm : sz.LengthMm;
+                var body = new Aabb(new Vec3(ctr.X - ex / 2, ctr.Y - ey / 2, ctr.Z - ez / 2), new Vec3(ctr.X + ex / 2, ctr.Y + ey / 2, ctr.Z + ez / 2));
+                foreach (var o in scene.Obstacles)
+                {
+                    bool ov = o.Shape is BoxShape b ? ShapeOverlap.Overlaps(body, b.Box, rules.EpsilonMm)
+                        : ShapeOverlap.Overlaps(body, ((CylinderShape)o.Shape).Cylinder, rules.EpsilonMm);
+                    double dist = o.Shape is BoxShape b2 ? ShapeDistance.Between(body, b2.Box)
+                        : ShapeDistance.Between(body, ((CylinderShape)o.Shape).Cylinder);
+                    if (ov || dist < rules.Clearance.PipeToObstacleMinMm - rules.EpsilonMm) return false;
+                }
+                foreach (var z in scene.ServiceZones)
+                {
+                    var pol = z.Kind == ServiceZoneKind.Maintenance ? rules.ServiceZonePolicy.Maintenance : rules.ServiceZonePolicy.Operation;
+                    if (pol == ZonePolicy.Forbid && ShapeOverlap.Overlaps(body, z.Box, rules.EpsilonMm)) return false;
+                }
+            }
+            if (specs[k].Handwheel is not { } hw) return true;
+            if (dir >= 4) return false;                                   // ±Z 不是水平
+            var wheel = g.CellCenter(c) + hw.CenterOffsetFromAxisMm;
+            double h = wheel.Z - scene.FloorZ;
+            if (h < hw.HeightAboveFloorMm.Min - rules.EpsilonMm || h > hw.HeightAboveFloorMm.Max + rules.EpsilonMm) return false;
+            var (box, cyl) = HandwheelGeometry.Zone(wheel, hw.ClearanceZone);
+            return !scene.Obstacles.Any(o => HandwheelGeometry.Overlaps(box, cyl, o.Shape, rules.EpsilonMm));
+        }
+
+        // 放置偏好：這一步走完時已放 placed 個元件；nearStart 的元件還沒放、nearEnd 的元件已放 → 加 round(權重 × 格長 × 1000)
+        long Pref(int placed)
+        {
+            long sum = 0;
+            for (int i = 0; i < K; i++)
+            {
+                var (prefer, weight) = ExpectedPreference(line, i, config);
+                if (prefer != PlacementPreference.None && (prefer == PlacementPreference.NearStart ? i >= placed : i < placed))
+                    sum += (long)Math.Round(weight * g.CellSize * CostUnits.Scale);
+            }
+            return sum;
+        }
+
+        // 狀態 (格子, 方向, 距上一事件格數 dist, 已放 k, 事件 ev)
+        long Key(CellIndex c, int dir, int dist, int k, int ev) =>
+            ((((long)g.LinearIndex(c) * 6 + dir) * (cap + 1) + dist) * (K + 1) + k) * 3 + ev;
+        var best = new Dictionary<long, long>();
+        var done = new HashSet<long>();
+        var pq = new PriorityQueue<(CellIndex C, int Dir, int Dist, int K, int Ev), long>();
+        var start = (s, startDir, 0, 0, Start);
+        best[Key(s, startDir, 0, 0, Start)] = 0;
+        pq.Enqueue(start, 0);
+        while (pq.TryDequeue(out var cur, out long cost))
+        {
+            long key = Key(cur.C, cur.Dir, cur.Dist, cur.K, cur.Ev);
+            if (!done.Add(key)) continue;
+            if (cur.C == e)
+            {
+                if (cur.Dir == arrive && cur.K == K && (cur.Ev != Comp || cur.Dist >= C(H(K - 1) + Down(K - 1)))) return cost;
+                continue;
+            }
+            bool isStart = cur.C == s && cur.Dist == 0;
+            int bendNeed = cur.Ev == Start ? 0 : cur.Ev == Bend ? minCells : Math.Max(C(H(cur.K - 1) + Down(cur.K - 1)), minCells);
+            for (int move = 0; move < 7; move++)
+            {
+                bool place = move == 6;
+                int nd = place ? cur.Dir : move;
+                if (place)
+                {
+                    if (cur.K >= K || isStart) continue;
+                    int need = cur.Ev == Comp ? C(H(cur.K - 1) + H(cur.K) + Math.Max(Down(cur.K - 1), Up(cur.K))) : C(H(cur.K) + Up(cur.K));
+                    if (cur.Dist < need || !WheelOk(cur.K, cur.C, cur.Dir)) continue;
+                }
+                if (isStart && nd != startDir) continue;
+                if (nd == (cur.Dir ^ 1)) continue;
+                if (nd != cur.Dir && cur.Dist < bendNeed) continue;
+                var v = ((AxisDirection)nd).ToVector();
+                var n = new CellIndex(cur.C.X + (int)v.X, cur.C.Y + (int)v.Y, cur.C.Z + (int)v.Z);
+                if (g.IsBlocked(n) || n == s) continue;
+                if (n == e && nd != arrive) continue;
+                var next = place ? (n, nd, 1, cur.K + 1, Comp)
+                    : nd == cur.Dir ? (n, nd, Math.Min(cur.Dist + 1, cap), cur.K, cur.Ev)
+                    : (n, nd, 1, cur.K, Bend);
+                long nc = cost + step + (nd != cur.Dir ? bend : 0) + (g.IsPenalized(n) ? zone : 0) + Pref(next.Item4);
+                long nk = Key(next.Item1, next.Item2, next.Item3, next.Item4, next.Item5);
+                if (best.TryGetValue(nk, out long old) && old <= nc) continue;
+                best[nk] = nc;
+                pq.Enqueue(next, nc);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// 第 i 個元件的放置偏好（照規格獨立寫，不呼叫 Engine 的 PlacementPreferences）：
+    /// 方向 = 場景逐項指定，否則佈線設定的類型預設；權重 = 類型設定的 weightPerMm，否則 weights.componentPlacementPerMm；沒有方向或 none 時不加成本。
+    /// </summary>
+    public static (PlacementPreference Prefer, double Weight) ExpectedPreference(LineRequest line, int i, RoutingConfig config)
+    {
+        string type = line.ComponentSequence[i];
+        bool hasType = config.ComponentPreferences.TryGetValue(type, out var byType);
+        PlacementPreference? fromScene = i < line.SequencePreferences.Count ? line.SequencePreferences[i] : null;
+        PlacementPreference prefer = fromScene ?? (hasType ? byType!.Prefer : PlacementPreference.None);
+        double weight = hasType ? byType!.WeightPerMm : config.Weights.ComponentPlacementPerMm;
+        return (prefer, prefer == PlacementPreference.None ? 0 : weight);
     }
 
     private static readonly Dictionary<string, RouteResult> Cache = new();

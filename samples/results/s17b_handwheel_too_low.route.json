@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "lineId": "L-001",
+  "status": "NoPath",
+  "failure": {
+    "code": "NoPathExists",
+    "message": "起點可達區域已全部展開（7818 個狀態），沒有通往終點的路徑；最接近終點的格子為 (29,3,1)。",
+    "expanded": 7818,
+    "closestCell": [29, 3, 1],
+    "closestDistanceMm": 0,
+    "diagnosis": {
+      "summary": "放寬以下任一項即可找到路徑：手輪條件。",
+      "relaxations": [
+        {
+          "id": "MinStraight",
+          "name": "最小直管長度",
+          "succeeds": false,
+          "bendCount": null,
+          "lengthMm": null,
+          "expanded": 24162,
+          "failureCode": "NoPathExists"
+        },
+        {
+          "id": "ArrivalDirection",
+          "name": "終點抵達方向",
+          "succeeds": false,
+          "bendCount": null,
+          "lengthMm": null,
+          "expanded": 7832,
+          "failureCode": "NoPathExists"
+        },
+        {
+          "id": "Handwheel",
+          "name": "手輪條件",
+          "succeeds": true,
+          "bendCount": 0,
+          "lengthMm": 2900,
+          "expanded": 31,
+          "failureCode": null
+        },
+        {
+          "id": "ComponentBody",
+          "name": "元件本體淨距",
+          "succeeds": false,
+          "bendCount": null,
+          "lengthMm": null,
+          "expanded": 7818,
+          "failureCode": "NoPathExists"
+        },
+        {
+          "id": "Clearance",
+          "name": "障礙物淨距",
+          "succeeds": false,
+          "bendCount": null,
+          "lengthMm": null,
+          "expanded": 7818,
+          "failureCode": "NoPathExists"
+        },
+        {
+          "id": "AllRelaxed",
+          "name": "全部條件",
+          "succeeds": true,
+          "bendCount": 0,
+          "lengthMm": 2900,
+          "expanded": 31,
+          "failureCode": null
+        }
+      ]
+    }
+  },
+  "polyline": [],
+  "cells": [],
+  "metrics": null,
+  "gridSnap": {
+    "startPort": [50, 350, 150],
+    "startCell": [0, 3, 1],
+    "startOffsetMm": 0,
+    "endPort": [2950, 350, 150],
+    "endCell": [29, 3, 1],
+    "endOffsetMm": 0
+  },
+  "warnings": [],
+  "components": [],
+  "search": {
+    "expanded": 7818,
+    "seed": 0,
+    "voxelSizeMm": 100,
+    "minStraightCells": 3
+  },
+  "ruleReport": null
+}

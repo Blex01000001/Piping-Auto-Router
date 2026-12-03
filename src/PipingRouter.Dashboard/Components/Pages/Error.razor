@@ -1,0 +1,22 @@
+@page "/Error"
+@using System.Diagnostics
+
+<PageTitle>錯誤</PageTitle>
+
+<h1>發生錯誤</h1>
+<p>處理請求時發生錯誤。開發時請將 ASPNETCORE_ENVIRONMENT 設為 Development 以查看詳細訊息。</p>
+
+@if (!string.IsNullOrEmpty(RequestId))
+{
+    <p><strong>Request ID：</strong><code>@RequestId</code></p>
+}
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

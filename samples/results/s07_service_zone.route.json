@@ -93,6 +93,7 @@
       "length": 7200000,
       "bend": 200000,
       "zone": 0,
+      "placement": 0,
       "total": 7400000
     }
   },
@@ -105,8 +106,9 @@
     "endOffsetMm": 86.60254037844386
   },
   "warnings": [],
+  "components": [],
   "search": {
-    "expanded": 52060,
+    "expanded": 695,
     "seed": 0,
     "voxelSizeMm": 100,
     "minStraightCells": 3
@@ -147,6 +149,22 @@
         },
         "unit": "mm",
         "message": "管線 L-001 彎頭間直管符合（最短 1100 mm ≥ 300 mm）"
+      },
+      {
+        "ruleId": "SelfCollision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-001"
+        ],
+        "location": [2350, 2600, 1050],
+        "measured": 1000,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-001 沒有自己碰撞（最緊為第 0 段與第 2 段，間隙 1000 mm）"
       }
     ]
   }

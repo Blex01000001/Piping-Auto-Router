@@ -64,7 +64,7 @@ public class PlanJsonTests
         Assert.NotNull(bad.RuleReport);
         Assert.DoesNotContain(bad.RuleReport!.Results, r => r.ObjectIds.Contains("L-B"));   // 失敗的 L-B 沒有折線可檢查
         Assert.Contains(bad.RuleReport.Results, r => r.ObjectIds.Contains("L-A"));
-        Assert.Empty(bad.RuleReport.Results.Where(r => r.ObjectIds.Count == 2 && r.ObjectIds.All(id => id.StartsWith("L-"))));   // 只有一條 → 沒有管對管
+        Assert.DoesNotContain(bad.RuleReport.Results, r => r.ObjectIds.Count == 2 && r.ObjectIds.All(id => id.StartsWith("L-")));   // 只有一條 → 沒有管對管
     }
 
     [Fact]

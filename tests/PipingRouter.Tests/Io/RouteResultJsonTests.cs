@@ -175,6 +175,67 @@ public class RouteResultJsonTests
     }
 
     [Fact]
+    public void Components_RoundTrip_InTheSceneComponentShape()
+    {
+        var s = LoadScene("s17_component_sequence");
+        var r = LineRouter.Route(s, s.Lines[0], Rules.RuleTestKit.Example, Config);
+        string text = RouteResultJson.Serialize(r);
+        using var doc = JsonDocument.Parse(text);
+        var comps = doc.RootElement.GetProperty("components");
+        Assert.Equal(5, comps.GetArrayLength());
+        var first = comps[0];
+        Assert.Equal("L-001-C1", first.GetProperty("id").GetString());
+        Assert.Equal("checkValve", first.GetProperty("type").GetString());
+        Assert.Equal(0, first.GetProperty("alongPolyline").GetProperty("segmentIndex").GetInt32());
+
+        var back = RouteResultJson.Parse(text);
+        NoIssues(back);
+        Assert.Equal(r.Components, back.Value!.Components);
+        Assert.Equal(text, RouteResultJson.Serialize(back.Value));
+    }
+
+    [Fact]
+    public void OldFilesWithoutAPlacementCost_StillParse()
+    {
+        string old = Json("s02_open_one_bend").Replace("\n      \"placement\": 0,", "");
+        Assert.DoesNotContain("placement", old);
+        var r = RouteResultJson.Parse(old);
+        NoIssues(r);
+        Assert.Equal(0, r.Value!.Metrics!.Cost.Placement);
+    }
+
+    [Fact]
+    public void PlacementCost_IsPartOfTheTotalCheck()
+    {
+        string text = Json("s02_open_one_bend").Replace("\"placement\": 0,", "\"placement\": 7,");
+        HasError(RouteResultJson.Parse(text), "InvalidValue", "metrics.cost.total");
+    }
+
+    [Fact]
+    public void OldFilesWithoutAComponentsField_StillParse()
+    {
+        string old = Json("s02_open_one_bend").Replace(",\n  \"components\": []", "");
+        Assert.DoesNotContain("components", old);
+        var r = RouteResultJson.Parse(old);
+        NoIssues(r);
+        Assert.Empty(r.Value!.Components);
+    }
+
+    [Fact]
+    public void Components_OutsideThePolyline_OrOnAFailure_AreRejected()
+    {
+        string ok = Json("s02_open_one_bend");
+        string bad = Mutate(ok, "\"components\": []",
+            "\"components\": [ { \"id\": \"X\", \"type\": \"checkValve\", \"alongPolyline\": { \"segmentIndex\": 5, \"distanceFromStartMm\": 0 } } ]");
+        HasError(RouteResultJson.Parse(bad), "OutOfRange", "components[0].alongPolyline.segmentIndex");
+
+        string failed = Json("s08b_min_straight_infeasible");
+        string withComp = Mutate(failed, "\"components\": []",
+            "\"components\": [ { \"id\": \"X\", \"type\": \"checkValve\", \"alongPolyline\": { \"segmentIndex\": 0, \"distanceFromStartMm\": 0 } } ]");
+        HasError(RouteResultJson.Parse(withComp), "InvalidValue", "components");
+    }
+
+    [Fact]
     public void NoPathWithARuleReport_IsRejected()
     {
         string failed = Json("s08b_min_straight_infeasible");

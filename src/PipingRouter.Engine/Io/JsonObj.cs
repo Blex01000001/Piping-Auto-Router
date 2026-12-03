@@ -252,6 +252,27 @@ internal sealed class JsonObj
         return list;
     }
 
+    /// <summary>每個元素是字串或物件的陣列（例如 componentSequence）；其他型別回報錯誤並略過。</summary>
+    public List<(string? Str, JsonObj? Obj, int Index)> StrOrObjArray(string name)
+    {
+        var list = new List<(string?, JsonObj?, int)>();
+        if (!TryGet(name, false, out var el)) return list;
+        if (el.ValueKind != JsonValueKind.Array)
+        {
+            _issues.Error("WrongType", P(name), "應為陣列");
+            return list;
+        }
+        int i = 0;
+        foreach (var item in el.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String) list.Add((item.GetString() ?? "", null, i));
+            else if (item.ValueKind == JsonValueKind.Object) list.Add((null, From(item, $"{P(name)}[{i}]", _issues), i));
+            else _issues.Error("WrongType", $"{P(name)}[{i}]", "應為字串或物件");
+            i++;
+        }
+        return list;
+    }
+
     // ---- 物件與物件陣列 ----
     public JsonObj? Obj(string name, bool required) =>
         TryGet(name, required, out var el) ? From(el, P(name), _issues) : null;

@@ -4,9 +4,9 @@
   "status": "NoPath",
   "failure": {
     "code": "NoPathExists",
-    "message": "起點可達區域已全部展開（216 個狀態），沒有通往終點的路徑；最接近終點的格子為 (55,2,0)。",
+    "message": "起點可達區域已全部展開（216 個狀態），沒有通往終點的路徑；最接近終點的格子為 (54,3,0)。",
     "expanded": 216,
-    "closestCell": [55, 2, 0],
+    "closestCell": [54, 3, 0],
     "closestDistanceMm": 100,
     "diagnosis": {
       "summary": "放寬以下任一項即可找到路徑：最小直管長度、終點抵達方向。",
@@ -17,7 +17,7 @@
           "succeeds": true,
           "bendCount": 2,
           "lengthMm": 5200,
-          "expanded": 151,
+          "expanded": 53,
           "failureCode": null
         },
         {
@@ -62,6 +62,7 @@
     "endOffsetMm": 70.71067811865476
   },
   "warnings": [],
+  "components": [],
   "search": {
     "expanded": 216,
     "seed": 0,

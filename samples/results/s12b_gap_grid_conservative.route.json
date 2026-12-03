@@ -4,8 +4,8 @@
   "status": "NoPath",
   "failure": {
     "code": "NoPathExists",
-    "message": "起點可達區域已全部展開（546418 個狀態），沒有通往終點的路徑；最接近終點的格子為 (27,20,10)。",
-    "expanded": 546418,
+    "message": "起點與終點在格子上不連通（起點側可達 32430 格，忽略方向與最小直管），沒有通往終點的路徑；最接近終點的格子為 (27,20,10)。",
+    "expanded": 0,
     "closestCell": [27, 20, 10],
     "closestDistanceMm": 2800,
     "diagnosis": {
@@ -17,7 +17,7 @@
           "succeeds": false,
           "bendCount": null,
           "lengthMm": null,
-          "expanded": 188328,
+          "expanded": 0,
           "failureCode": "NoPathExists"
         },
         {
@@ -26,7 +26,7 @@
           "succeeds": false,
           "bendCount": null,
           "lengthMm": null,
-          "expanded": 546418,
+          "expanded": 0,
           "failureCode": "NoPathExists"
         },
         {
@@ -62,8 +62,9 @@
     "endOffsetMm": 86.60254037844386
   },
   "warnings": [],
+  "components": [],
   "search": {
-    "expanded": 546418,
+    "expanded": 0,
     "seed": 0,
     "voxelSizeMm": 100,
     "minStraightCells": 3

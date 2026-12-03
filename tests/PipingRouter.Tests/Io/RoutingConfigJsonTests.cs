@@ -44,6 +44,60 @@ public class RoutingConfigJsonTests
     }
 
     [Fact]
+    public void Annealing_ExampleValues_RoundTrip_AndAreOptional()
+    {
+        var c = RoutingConfigJson.Parse(ExampleText).ValueOrThrow();
+        Assert.Equal(new AnnealingSettings(300, 2000, 10, 0), c.Planning.Annealing);
+        Assert.Equal(c.Planning.Annealing, RoutingConfigJson.Parse(RoutingConfigJson.Serialize(c)).ValueOrThrow().Planning.Annealing);
+        var without = RoutingConfigJson.Parse(Mutate(ExampleText, ",\n    \"annealing\": {\n      \"maxEvaluations\": 300,\n      \"initialTemperature\": 2000,\n      \"finalTemperature\": 10,\n      \"seed\": 0\n    }", "")).ValueOrThrow();
+        Assert.Equal(AnnealingSettings.Default, without.Planning.Annealing);
+    }
+
+    [Theory]
+    [InlineData("\"maxEvaluations\": 300", "\"maxEvaluations\": 0", "planning.annealing.maxEvaluations")]
+    [InlineData("\"finalTemperature\": 10", "\"finalTemperature\": 0", "planning.annealing.finalTemperature")]
+    [InlineData("\"initialTemperature\": 2000", "\"initialTemperature\": 5", "planning.annealing.initialTemperature")]
+    public void Annealing_OutOfRange_IsReported(string from, string to, string path) =>
+        HasError(RoutingConfigJson.Parse(Mutate(ExampleText, from, to)), "OutOfRange", path);
+
+    [Fact]
+    public void ComponentPreferences_ExampleValues_RoundTrip()
+    {
+        var c = RoutingConfigJson.Parse(ExampleText).ValueOrThrow();
+        Assert.Equal(new[] { "checkValve", "handValve" }, c.ComponentPreferences.Keys);
+        Assert.Equal(new ComponentPreference(PlacementPreference.NearStart, 0.01), c.ComponentPreferences["handValve"]);
+        var back = RoutingConfigJson.Parse(RoutingConfigJson.Serialize(c)).ValueOrThrow();
+        Assert.Equal(c.ComponentPreferences, back.ComponentPreferences);
+    }
+
+    [Fact]
+    public void ComponentPreferences_AreOptional() =>
+        Assert.Empty(RoutingConfigJson.Parse(RemoveSection(ExampleText, "componentPreferences")).ValueOrThrow().ComponentPreferences);
+
+    [Fact]
+    public void ComponentPreferences_InvalidValues_AreReportedWithPaths()
+    {
+        var r = RoutingConfigJson.Parse(Mutate(Mutate(ExampleText, "\"prefer\": \"nearStart\",\n      \"weightPerMm\": 0.01\n    },\n    \"handValve\"",
+            "\"prefer\": \"middle\",\n      \"weightPerMm\": 0.01\n    },\n    \"handValve\""), "\"weightPerMm\": 0.01\n    }\n  }", "\"weightPerMm\": -1\n    }\n  }"));
+        HasError(r, "InvalidValue", "componentPreferences.checkValve.prefer");
+        HasError(r, "OutOfRange", "componentPreferences.handValve.weightPerMm");
+    }
+
+    /// <summary>把頂層的某個區塊（含前面的逗號）整段拿掉。</summary>
+    private static string RemoveSection(string json, string name)
+    {
+        int i = json.IndexOf($"\"{name}\"", StringComparison.Ordinal);
+        int open = json.IndexOf('{', i), depth = 0, j = open;
+        for (; j < json.Length; j++)
+        {
+            if (json[j] == '{') depth++;
+            else if (json[j] == '}' && --depth == 0) break;
+        }
+        int start = json.LastIndexOf(',', i);
+        return json[..start] + json[(j + 1)..];
+    }
+
+    [Fact]
     public void Planning_IsOptional_WithADefault()
     {
         const string json = """{ "schemaVersion": 1, "voxelSizeMm": 50, "weights": { "length": 1, "bend": 10 } }""";

@@ -356,12 +356,12 @@ public class RoutePlannerTests
     }
 
     [Fact]
-    public void ComponentSequenceLines_CountAsFailuresInAPlan()
+    public void UnknownComponentType_CountsAsAFailureInAPlan()
     {
         var s = LoadScene("s01_open_straight");
-        var scene = s with { Lines = new[] { s.Lines[0] with { ComponentSequence = new[] { "handValve" } } } };
+        var scene = s with { Lines = new[] { s.Lines[0] with { ComponentSequence = new[] { "mysteryValve" } } } };
         var e = new RoutePlanner(scene, Example, Cfg).Plan(new GivenOrderStrategy());
-        Assert.Equal("NotSupported", e.Results[0].Failure!.Code);
+        Assert.Equal("InvalidInput", e.Results[0].Failure!.Code);
         Assert.Equal(1, e.FailedCount);
     }
 }

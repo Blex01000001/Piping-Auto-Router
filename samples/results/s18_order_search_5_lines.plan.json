@@ -1,0 +1,831 @@
+{
+  "schemaVersion": 1,
+  "order": [
+    2,
+    0,
+    4,
+    1,
+    3
+  ],
+  "failedCount": 0,
+  "routeCost": 23500000,
+  "penaltyCost": 0,
+  "score": 23500000,
+  "results": [
+    {
+      "lineId": "L-A",
+      "status": "Success",
+      "failure": null,
+      "polyline": [
+        [1850, 50, 350],
+        [1850, 350, 350],
+        [650, 350, 350],
+        [650, 2350, 350]
+      ],
+      "cells": [
+        [18, 0, 3],
+        [18, 1, 3],
+        [18, 2, 3],
+        [18, 3, 3],
+        [17, 3, 3],
+        [16, 3, 3],
+        [15, 3, 3],
+        [14, 3, 3],
+        [13, 3, 3],
+        [12, 3, 3],
+        [11, 3, 3],
+        [10, 3, 3],
+        [9, 3, 3],
+        [8, 3, 3],
+        [7, 3, 3],
+        [6, 3, 3],
+        [6, 4, 3],
+        [6, 5, 3],
+        [6, 6, 3],
+        [6, 7, 3],
+        [6, 8, 3],
+        [6, 9, 3],
+        [6, 10, 3],
+        [6, 11, 3],
+        [6, 12, 3],
+        [6, 13, 3],
+        [6, 14, 3],
+        [6, 15, 3],
+        [6, 16, 3],
+        [6, 17, 3],
+        [6, 18, 3],
+        [6, 19, 3],
+        [6, 20, 3],
+        [6, 21, 3],
+        [6, 22, 3],
+        [6, 23, 3]
+      ],
+      "metrics": {
+        "lengthMm": 3500,
+        "bendCount": 2,
+        "cost": {
+          "length": 3500000,
+          "bend": 100000,
+          "zone": 0,
+          "placement": 0,
+          "total": 3600000
+        }
+      },
+      "gridSnap": {
+        "startPort": [1850, 50, 350],
+        "startCell": [18, 0, 3],
+        "startOffsetMm": 0,
+        "endPort": [650, 2350, 350],
+        "endCell": [6, 23, 3],
+        "endOffsetMm": 0
+      },
+      "warnings": [],
+      "components": [],
+      "search": {
+        "expanded": 36,
+        "seed": 0,
+        "voxelSizeMm": 100,
+        "minStraightCells": 3
+      },
+      "ruleReport": null
+    },
+    {
+      "lineId": "L-B",
+      "status": "Success",
+      "failure": null,
+      "polyline": [
+        [250, 50, 350],
+        [250, 350, 350],
+        [250, 350, 50],
+        [250, 2250, 50],
+        [1450, 2250, 50],
+        [1450, 2250, 350],
+        [1450, 2350, 350]
+      ],
+      "cells": [
+        [2, 0, 3],
+        [2, 1, 3],
+        [2, 2, 3],
+        [2, 3, 3],
+        [2, 3, 2],
+        [2, 3, 1],
+        [2, 3, 0],
+        [2, 4, 0],
+        [2, 5, 0],
+        [2, 6, 0],
+        [2, 7, 0],
+        [2, 8, 0],
+        [2, 9, 0],
+        [2, 10, 0],
+        [2, 11, 0],
+        [2, 12, 0],
+        [2, 13, 0],
+        [2, 14, 0],
+        [2, 15, 0],
+        [2, 16, 0],
+        [2, 17, 0],
+        [2, 18, 0],
+        [2, 19, 0],
+        [2, 20, 0],
+        [2, 21, 0],
+        [2, 22, 0],
+        [3, 22, 0],
+        [4, 22, 0],
+        [5, 22, 0],
+        [6, 22, 0],
+        [7, 22, 0],
+        [8, 22, 0],
+        [9, 22, 0],
+        [10, 22, 0],
+        [11, 22, 0],
+        [12, 22, 0],
+        [13, 22, 0],
+        [14, 22, 0],
+        [14, 22, 1],
+        [14, 22, 2],
+        [14, 22, 3],
+        [14, 23, 3]
+      ],
+      "metrics": {
+        "lengthMm": 4100,
+        "bendCount": 5,
+        "cost": {
+          "length": 4100000,
+          "bend": 250000,
+          "zone": 0,
+          "placement": 0,
+          "total": 4350000
+        }
+      },
+      "gridSnap": {
+        "startPort": [250, 50, 350],
+        "startCell": [2, 0, 3],
+        "startOffsetMm": 0,
+        "endPort": [1450, 2350, 350],
+        "endCell": [14, 23, 3],
+        "endOffsetMm": 0
+      },
+      "warnings": [],
+      "components": [],
+      "search": {
+        "expanded": 91,
+        "seed": 0,
+        "voxelSizeMm": 100,
+        "minStraightCells": 3
+      },
+      "ruleReport": null
+    },
+    {
+      "lineId": "L-C",
+      "status": "Success",
+      "failure": null,
+      "polyline": [
+        [2250, 50, 350],
+        [2250, 650, 350],
+        [1050, 650, 350],
+        [1050, 2350, 350]
+      ],
+      "cells": [
+        [22, 0, 3],
+        [22, 1, 3],
+        [22, 2, 3],
+        [22, 3, 3],
+        [22, 4, 3],
+        [22, 5, 3],
+        [22, 6, 3],
+        [21, 6, 3],
+        [20, 6, 3],
+        [19, 6, 3],
+        [18, 6, 3],
+        [17, 6, 3],
+        [16, 6, 3],
+        [15, 6, 3],
+        [14, 6, 3],
+        [13, 6, 3],
+        [12, 6, 3],
+        [11, 6, 3],
+        [10, 6, 3],
+        [10, 7, 3],
+        [10, 8, 3],
+        [10, 9, 3],
+        [10, 10, 3],
+        [10, 11, 3],
+        [10, 12, 3],
+        [10, 13, 3],
+        [10, 14, 3],
+        [10, 15, 3],
+        [10, 16, 3],
+        [10, 17, 3],
+        [10, 18, 3],
+        [10, 19, 3],
+        [10, 20, 3],
+        [10, 21, 3],
+        [10, 22, 3],
+        [10, 23, 3]
+      ],
+      "metrics": {
+        "lengthMm": 3500,
+        "bendCount": 2,
+        "cost": {
+          "length": 3500000,
+          "bend": 100000,
+          "zone": 0,
+          "placement": 0,
+          "total": 3600000
+        }
+      },
+      "gridSnap": {
+        "startPort": [2250, 50, 350],
+        "startCell": [22, 0, 3],
+        "startOffsetMm": 0,
+        "endPort": [1050, 2350, 350],
+        "endCell": [10, 23, 3],
+        "endOffsetMm": 0
+      },
+      "warnings": [],
+      "components": [],
+      "search": {
+        "expanded": 36,
+        "seed": 0,
+        "voxelSizeMm": 100,
+        "minStraightCells": 3
+      },
+      "ruleReport": null
+    },
+    {
+      "lineId": "L-D",
+      "status": "Success",
+      "failure": null,
+      "polyline": [
+        [50, 1850, 350],
+        [350, 1850, 350],
+        [350, 1850, 650],
+        [3550, 1850, 650],
+        [3550, 1850, 350],
+        [3550, 250, 350],
+        [3950, 250, 350]
+      ],
+      "cells": [
+        [0, 18, 3],
+        [1, 18, 3],
+        [2, 18, 3],
+        [3, 18, 3],
+        [3, 18, 4],
+        [3, 18, 5],
+        [3, 18, 6],
+        [4, 18, 6],
+        [5, 18, 6],
+        [6, 18, 6],
+        [7, 18, 6],
+        [8, 18, 6],
+        [9, 18, 6],
+        [10, 18, 6],
+        [11, 18, 6],
+        [12, 18, 6],
+        [13, 18, 6],
+        [14, 18, 6],
+        [15, 18, 6],
+        [16, 18, 6],
+        [17, 18, 6],
+        [18, 18, 6],
+        [19, 18, 6],
+        [20, 18, 6],
+        [21, 18, 6],
+        [22, 18, 6],
+        [23, 18, 6],
+        [24, 18, 6],
+        [25, 18, 6],
+        [26, 18, 6],
+        [27, 18, 6],
+        [28, 18, 6],
+        [29, 18, 6],
+        [30, 18, 6],
+        [31, 18, 6],
+        [32, 18, 6],
+        [33, 18, 6],
+        [34, 18, 6],
+        [35, 18, 6],
+        [35, 18, 5],
+        [35, 18, 4],
+        [35, 18, 3],
+        [35, 17, 3],
+        [35, 16, 3],
+        [35, 15, 3],
+        [35, 14, 3],
+        [35, 13, 3],
+        [35, 12, 3],
+        [35, 11, 3],
+        [35, 10, 3],
+        [35, 9, 3],
+        [35, 8, 3],
+        [35, 7, 3],
+        [35, 6, 3],
+        [35, 5, 3],
+        [35, 4, 3],
+        [35, 3, 3],
+        [35, 2, 3],
+        [36, 2, 3],
+        [37, 2, 3],
+        [38, 2, 3],
+        [39, 2, 3]
+      ],
+      "metrics": {
+        "lengthMm": 6100,
+        "bendCount": 5,
+        "cost": {
+          "length": 6100000,
+          "bend": 250000,
+          "zone": 0,
+          "placement": 0,
+          "total": 6350000
+        }
+      },
+      "gridSnap": {
+        "startPort": [50, 1850, 350],
+        "startCell": [0, 18, 3],
+        "startOffsetMm": 0,
+        "endPort": [3950, 250, 350],
+        "endCell": [39, 2, 3],
+        "endOffsetMm": 0
+      },
+      "warnings": [],
+      "components": [],
+      "search": {
+        "expanded": 89,
+        "seed": 0,
+        "voxelSizeMm": 100,
+        "minStraightCells": 3
+      },
+      "ruleReport": null
+    },
+    {
+      "lineId": "L-E",
+      "status": "Success",
+      "failure": null,
+      "polyline": [
+        [50, 1050, 350],
+        [350, 1050, 350],
+        [350, 650, 350],
+        [350, 650, 650],
+        [3850, 650, 650],
+        [3850, 1050, 650],
+        [3850, 1050, 350],
+        [3950, 1050, 350]
+      ],
+      "cells": [
+        [0, 10, 3],
+        [1, 10, 3],
+        [2, 10, 3],
+        [3, 10, 3],
+        [3, 9, 3],
+        [3, 8, 3],
+        [3, 7, 3],
+        [3, 6, 3],
+        [3, 6, 4],
+        [3, 6, 5],
+        [3, 6, 6],
+        [4, 6, 6],
+        [5, 6, 6],
+        [6, 6, 6],
+        [7, 6, 6],
+        [8, 6, 6],
+        [9, 6, 6],
+        [10, 6, 6],
+        [11, 6, 6],
+        [12, 6, 6],
+        [13, 6, 6],
+        [14, 6, 6],
+        [15, 6, 6],
+        [16, 6, 6],
+        [17, 6, 6],
+        [18, 6, 6],
+        [19, 6, 6],
+        [20, 6, 6],
+        [21, 6, 6],
+        [22, 6, 6],
+        [23, 6, 6],
+        [24, 6, 6],
+        [25, 6, 6],
+        [26, 6, 6],
+        [27, 6, 6],
+        [28, 6, 6],
+        [29, 6, 6],
+        [30, 6, 6],
+        [31, 6, 6],
+        [32, 6, 6],
+        [33, 6, 6],
+        [34, 6, 6],
+        [35, 6, 6],
+        [36, 6, 6],
+        [37, 6, 6],
+        [38, 6, 6],
+        [38, 7, 6],
+        [38, 8, 6],
+        [38, 9, 6],
+        [38, 10, 6],
+        [38, 10, 5],
+        [38, 10, 4],
+        [38, 10, 3],
+        [39, 10, 3]
+      ],
+      "metrics": {
+        "lengthMm": 5300,
+        "bendCount": 6,
+        "cost": {
+          "length": 5300000,
+          "bend": 300000,
+          "zone": 0,
+          "placement": 0,
+          "total": 5600000
+        }
+      },
+      "gridSnap": {
+        "startPort": [50, 1050, 350],
+        "startCell": [0, 10, 3],
+        "startOffsetMm": 0,
+        "endPort": [3950, 1050, 350],
+        "endCell": [39, 10, 3],
+        "endOffsetMm": 0
+      },
+      "warnings": [],
+      "components": [],
+      "search": {
+        "expanded": 254,
+        "seed": 0,
+        "voxelSizeMm": 100,
+        "minStraightCells": 3
+      },
+      "ruleReport": null
+    }
+  ],
+  "ruleReport": {
+    "errorCount": 0,
+    "warningCount": 0,
+    "results": [
+      {
+        "ruleId": "Collision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A",
+          "EQ-01"
+        ],
+        "location": [1850, 350, 350],
+        "measured": 500,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-A 與障礙物無干涉（最近為 EQ-01，間隙 500 mm）"
+      },
+      {
+        "ruleId": "MinClearance",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A",
+          "EQ-01"
+        ],
+        "location": [1850, 350, 350],
+        "measured": 500,
+        "limit": {
+          "min": 100,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-A 淨距符合（最緊為 EQ-01，500 mm ≥ 100 mm）"
+      },
+      {
+        "ruleId": "MinStraightBetweenBends",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A"
+        ],
+        "location": [1250, 350, 350],
+        "measured": 1200,
+        "limit": {
+          "min": 300,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-A 彎頭間直管符合（最短 1200 mm ≥ 300 mm）"
+      },
+      {
+        "ruleId": "SelfCollision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A"
+        ],
+        "location": [1250, 350, 350],
+        "measured": 1100,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-A 沒有自己碰撞（最緊為第 0 段與第 2 段，間隙 1100 mm）"
+      },
+      {
+        "ruleId": "Collision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-B",
+          "EQ-01"
+        ],
+        "location": [1450, 2250, 50],
+        "measured": 714.852927,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-B 與障礙物無干涉（最近為 EQ-01，間隙 714.853 mm）"
+      },
+      {
+        "ruleId": "MinClearance",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-B",
+          "EQ-01"
+        ],
+        "location": [1450, 2250, 50],
+        "measured": 714.852927,
+        "limit": {
+          "min": 100,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-B 淨距符合（最緊為 EQ-01，714.853 mm ≥ 100 mm）"
+      },
+      {
+        "ruleId": "MinStraightBetweenBends",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-B"
+        ],
+        "location": [250, 350, 200],
+        "measured": 300,
+        "limit": {
+          "min": 300,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-B 彎頭間直管符合（最短 300 mm ≥ 300 mm）"
+      },
+      {
+        "ruleId": "SelfCollision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-B"
+        ],
+        "location": [250, 350, 200],
+        "measured": 200,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-B 沒有自己碰撞（最緊為第 0 段與第 2 段，間隙 200 mm）"
+      },
+      {
+        "ruleId": "Collision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-C",
+          "EQ-01"
+        ],
+        "location": [2250, 650, 350],
+        "measured": 200,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-C 與障礙物無干涉（最近為 EQ-01，間隙 200 mm）"
+      },
+      {
+        "ruleId": "MinClearance",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-C",
+          "EQ-01"
+        ],
+        "location": [2250, 650, 350],
+        "measured": 200,
+        "limit": {
+          "min": 100,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-C 淨距符合（最緊為 EQ-01，200 mm ≥ 100 mm）"
+      },
+      {
+        "ruleId": "MinStraightBetweenBends",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-C"
+        ],
+        "location": [1650, 650, 350],
+        "measured": 1200,
+        "limit": {
+          "min": 300,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-C 彎頭間直管符合（最短 1200 mm ≥ 300 mm）"
+      },
+      {
+        "ruleId": "SelfCollision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-C"
+        ],
+        "location": [1650, 650, 350],
+        "measured": 1100,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-C 沒有自己碰撞（最緊為第 0 段與第 2 段，間隙 1100 mm）"
+      },
+      {
+        "ruleId": "Collision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-D",
+          "EQ-01"
+        ],
+        "location": [1600, 1850, 650],
+        "measured": 300,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-D 與障礙物無干涉（最近為 EQ-01，間隙 300 mm）"
+      },
+      {
+        "ruleId": "MinClearance",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-D",
+          "EQ-01"
+        ],
+        "location": [1600, 1850, 650],
+        "measured": 300,
+        "limit": {
+          "min": 100,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-D 淨距符合（最緊為 EQ-01，300 mm ≥ 100 mm）"
+      },
+      {
+        "ruleId": "MinStraightBetweenBends",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-D"
+        ],
+        "location": [350, 1850, 500],
+        "measured": 300,
+        "limit": {
+          "min": 300,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-D 彎頭間直管符合（最短 300 mm ≥ 300 mm）"
+      },
+      {
+        "ruleId": "SelfCollision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-D"
+        ],
+        "location": [350, 1850, 500],
+        "measured": 200,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-D 沒有自己碰撞（最緊為第 0 段與第 2 段，間隙 200 mm）"
+      },
+      {
+        "ruleId": "Collision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-E",
+          "EQ-01"
+        ],
+        "location": [1600, 650, 650],
+        "measured": 200,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-E 與障礙物無干涉（最近為 EQ-01，間隙 200 mm）"
+      },
+      {
+        "ruleId": "MinClearance",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-E",
+          "EQ-01"
+        ],
+        "location": [1600, 650, 650],
+        "measured": 200,
+        "limit": {
+          "min": 100,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-E 淨距符合（最緊為 EQ-01，200 mm ≥ 100 mm）"
+      },
+      {
+        "ruleId": "MinStraightBetweenBends",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-E"
+        ],
+        "location": [350, 650, 500],
+        "measured": 300,
+        "limit": {
+          "min": 300,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-E 彎頭間直管符合（最短 300 mm ≥ 300 mm）"
+      },
+      {
+        "ruleId": "SelfCollision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-E"
+        ],
+        "location": [350, 650, 500],
+        "measured": 200,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-E 沒有自己碰撞（最緊為第 1 段與第 3 段，間隙 200 mm）"
+      },
+      {
+        "ruleId": "Collision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A",
+          "L-B"
+        ],
+        "location": [650, 2250, 200],
+        "measured": 200,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線之間無干涉（最近為 L-A 與 L-B，間隙 200 mm）"
+      },
+      {
+        "ruleId": "MinClearance",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A",
+          "L-B"
+        ],
+        "location": [650, 2250, 200],
+        "measured": 200,
+        "limit": {
+          "min": 100,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線之間淨距符合（最緊 200 mm ≥ 100 mm）"
+      }
+    ]
+  }
+}

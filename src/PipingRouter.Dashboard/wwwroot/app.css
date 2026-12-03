@@ -1,0 +1,125 @@
+:root {
+    --bg: #ffffff;
+    --panel: #f7f8fa;
+    --text: #1f2933;
+    --muted: #616e7c;
+    --border: #d9dee3;
+    --accent: #1f6feb;
+    --error: #c62828;
+    --warn: #b26a00;
+    --pass: #2e7d32;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+    font-size: 14px;
+}
+
+.app { display: flex; height: 100vh; }
+
+.panel {
+    width: 440px;
+    min-width: 320px;
+    overflow-y: auto;
+    padding: 12px 16px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+}
+
+.view { flex: 1; position: relative; min-width: 0; }
+.viewer { position: absolute; inset: 0; }
+.viewer canvas { display: block; width: 100%; height: 100%; }
+
+h1 { font-size: 18px; margin: 0 0 4px; }
+h2 { font-size: 14px; margin: 16px 0 6px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+section { margin-bottom: 8px; }
+
+label { display: block; margin: 6px 0; color: var(--muted); }
+label select { display: block; width: 100%; margin-top: 2px; padding: 4px; font-size: 14px; }
+label.inline { display: inline-block; margin-right: 12px; color: var(--text); }
+
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+button {
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 14px;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: 0.5; cursor: default; }
+
+.note { color: var(--muted); font-size: 12px; margin: 4px 0; }
+.info { margin: 4px 0; }
+.busy { color: var(--accent); font-weight: 600; }
+
+.msg { padding: 6px 8px; margin: 6px 0; border-radius: 4px; font-size: 12px; word-break: break-all; }
+.msg.error { background: #fdecea; color: var(--error); }
+.msg.warn { background: #fff4e5; color: var(--warn); }
+
+.badge { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 12px; margin-right: 4px; }
+.badge.error { background: #fdecea; color: var(--error); }
+.badge.warn { background: #fff4e5; color: var(--warn); }
+
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+tr.fail td { color: var(--error); }
+tr.detail td { color: var(--text); background: #fff; font-size: 12px; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: #e8f0fe; }
+table.rules tr.error td:first-child { color: var(--error); }
+table.rules tr.warn td:first-child { color: var(--warn); }
+table.rules tr.pass td { color: var(--pass); }
+.diag ul { margin: 4px 0 0; padding-left: 18px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
+.filters { margin: 4px 0; }
+
+#blazor-error-ui {
+    background: lightyellow;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 0.75rem; top: 0.5rem; }
+
+.toggles { margin: 4px 0; }
+
+/* 3D 點選資訊框（viewer.js 建立） */
+.pick-info {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    max-width: 380px;
+    padding: 10px 28px 10px 12px;
+    background: rgba(255, 255, 255, 0.95);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    font-size: 12px;
+    line-height: 1.5;
+}
+.pick-info .title { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
+.pick-info .line { color: var(--text); word-break: break-all; }
+.pick-info .close {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    padding: 0 6px;
+    border: none;
+    background: transparent;
+    font-size: 16px;
+    line-height: 1;
+}

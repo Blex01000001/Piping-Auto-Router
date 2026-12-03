@@ -31,6 +31,36 @@ public class SampleResultsTests
         GoldenFiles.Match("s12b_gap_grid_conservative.route.json", RouteChecked("s12b_gap_grid_conservative"));
 
     [Fact]
+    public void Golden_Route_S17_ComponentSequence()
+    {
+        // 直線 45 格（4500 mm、0 彎頭）；5 個元件依序需要 2 + 3 + 14 + 10 + 7 格、最後手閥到終點 2 格，共 38 ≤ 45。
+        // 範例偏好：逆止閥、手閥 nearStart（0.01／mm → 每格 1 成本 = 1000 定點）；場景把最後一個手閥逐項指定為 nearEnd。
+        // → 逆止閥 2 格、手閥 5 格（靠起點）；最後一個手閥到終點至少 2 格 → 43 格（4300 mm，靠終點）。
+        // 流量計、控制閥沒有偏好，落在合法範圍內由種子決定：流量計 ∈ [19, 26]、控制閥 ∈ [流量計 + 10, 36]。
+        // 放置成本 = (2 + 5) × 1000（放下前）+ (45 − 43) × 1000（最後一個手閥放下後）= 9000
+        var s = LoadScene("s17_component_sequence");
+        var r = LineRouter.RouteAndCheck(s, s.Lines[0], Example, Config);
+        Assert.Equal(Units(4500, 0), r.Metrics!.Cost.Length + r.Metrics.Cost.Bend);
+        Assert.Equal(9_000, r.Metrics.Cost.Placement);
+        Assert.Equal(s.Lines[0].ComponentSequence, r.Components.Select(c => c.Type));
+        var at = r.Components.Select(c => c.DistanceFromStartMm).ToArray();
+        Assert.Equal((200.0, 500.0, 4300.0), (at[0], at[1], at[4]));
+        Assert.InRange(at[2], 1900, 2600);
+        Assert.InRange(at[3], at[2] + 1000, 3600);
+        Assert.Empty(r.RuleReport!.Violations);
+        GoldenFiles.Match("s17_component_sequence.route.json", RouteResultJson.Serialize(r));
+    }
+
+    [Fact]
+    public void Golden_Route_S17b_HandwheelTooLow()
+    {
+        var s = LoadScene("s17b_handwheel_too_low");
+        var r = LineRouter.RouteAndCheck(s, s.Lines[0], Example, Config);
+        Assert.Equal("放寬以下任一項即可找到路徑：手輪條件。", r.Failure!.Diagnosis!.Summary);
+        GoldenFiles.Match("s17b_handwheel_too_low.route.json", RouteResultJson.Serialize(r));
+    }
+
+    [Fact]
     public void Golden_Plan_S16_BestOrder()
     {
         var planner = new RoutePlanner(LoadScene("s16_route_order"), Example, Config);
@@ -46,6 +76,25 @@ public class SampleResultsTests
         var bad = planner.AttachRuleReport(planner.Evaluate(new[] { 0, 1 }));
         Assert.Equal(1, bad.FailedCount);
         GoldenFiles.Match("s16_route_order.plan-failing.json", PlanJson.Serialize(bad));
+    }
+
+    [Fact]
+    public void Golden_Plan_S18_Annealing()
+    {
+        var planner = new RoutePlanner(LoadScene("s18_order_search_5_lines"), Example, Config);
+        var plan = planner.AttachRuleReport(planner.Plan(new AnnealingOrderStrategy(Config.Planning.Annealing)));
+        Assert.Equal(0, plan.FailedCount);
+        GoldenFiles.Match("s18_order_search_5_lines.plan.json", PlanJson.Serialize(plan));
+    }
+
+    [Fact]
+    public void Golden_Plan_S20_ComponentsAvoidOtherPipes()
+    {
+        var planner = new RoutePlanner(LoadScene("s20_component_vs_other_pipe"), Example, Config);
+        var best = planner.AttachRuleReport(planner.Plan(new ExhaustiveOrderStrategy()));
+        Assert.Equal(new[] { 1, 0 }, best.Order);
+        Assert.Empty(best.RuleReport!.Violations);
+        GoldenFiles.Match("s20_component_vs_other_pipe.plan.json", PlanJson.Serialize(best));
     }
 
     [Fact]

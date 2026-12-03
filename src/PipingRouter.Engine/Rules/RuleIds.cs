@@ -14,12 +14,16 @@ public static class RuleIds
     public const string ServiceZoneIntrusion = "ServiceZoneIntrusion";
     public const string MinStraightBetweenBends = "MinStraightBetweenBends";
     public const string UnsupportedComponent = "UnsupportedComponent";
+    /// <summary>元件本體（型錄尺寸的方塊）與障礙物、其他管線的淨距，以及侵入禁止的維修／操作區。</summary>
+    public const string ComponentBody = "ComponentBody";
+    /// <summary>同一條管線自己碰撞：不相鄰的兩段管表面重疊，或相鄰兩段往回折（夾角 &gt; 90 度）。</summary>
+    public const string SelfCollision = "SelfCollision";
 
     public static readonly IReadOnlyList<string> All = new[]
     {
         Collision, MinClearance, HandwheelHeight, HandwheelClearance,
         FlowMeterStraightRun, ControlValveStraightRun, ComponentStraightRun, ServiceZoneIntrusion,
-        MinStraightBetweenBends, UnsupportedComponent,
+        MinStraightBetweenBends, UnsupportedComponent, ComponentBody, SelfCollision,
     };
 
     /// <summary>未在設定檔指定時的預設嚴重度：不支援的元件屬提醒，其餘為 error。</summary>

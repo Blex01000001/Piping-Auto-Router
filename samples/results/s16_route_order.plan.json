@@ -119,6 +119,7 @@
           "length": 8800000,
           "bend": 200000,
           "zone": 0,
+          "placement": 0,
           "total": 9000000
         }
       },
@@ -131,8 +132,9 @@
         "endOffsetMm": 50
       },
       "warnings": [],
+      "components": [],
       "search": {
-        "expanded": 4407,
+        "expanded": 971,
         "seed": 0,
         "voxelSizeMm": 100,
         "minStraightCells": 3
@@ -146,8 +148,8 @@
       "polyline": [
         [550, 2150, 1000],
         [3350, 2150, 1000],
-        [3350, 2450, 1000],
-        [3650, 2450, 1000],
+        [3350, 1750, 1000],
+        [3650, 1750, 1000],
         [3650, 2050, 1000],
         [7150, 2050, 1000],
         [7150, 2450, 1000],
@@ -185,15 +187,15 @@
         [31, 21, 0],
         [32, 21, 0],
         [33, 21, 0],
-        [33, 22, 0],
-        [33, 23, 0],
-        [33, 24, 0],
-        [34, 24, 0],
-        [35, 24, 0],
-        [36, 24, 0],
-        [36, 23, 0],
-        [36, 22, 0],
-        [36, 21, 0],
+        [33, 20, 0],
+        [33, 19, 0],
+        [33, 18, 0],
+        [33, 17, 0],
+        [34, 17, 0],
+        [35, 17, 0],
+        [36, 17, 0],
+        [36, 18, 0],
+        [36, 19, 0],
         [36, 20, 0],
         [37, 20, 0],
         [38, 20, 0],
@@ -249,6 +251,7 @@
           "length": 8400000,
           "bend": 400000,
           "zone": 0,
+          "placement": 0,
           "total": 8800000
         }
       },
@@ -261,8 +264,9 @@
         "endOffsetMm": 50
       },
       "warnings": [],
+      "components": [],
       "search": {
-        "expanded": 6243,
+        "expanded": 4874,
         "seed": 0,
         "voxelSizeMm": 100,
         "minStraightCells": 3
@@ -325,6 +329,22 @@
         "message": "管線 L-A 彎頭間直管符合（最短 900 mm ≥ 300 mm）"
       },
       {
+        "ruleId": "SelfCollision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-A"
+        ],
+        "location": [3650, 3200, 1000],
+        "measured": 800,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-A 沒有自己碰撞（最緊為第 0 段與第 2 段，間隙 800 mm）"
+      },
+      {
         "ruleId": "Collision",
         "isViolation": false,
         "severity": "error",
@@ -365,7 +385,7 @@
         "objectIds": [
           "L-B"
         ],
-        "location": [3350, 2300, 1000],
+        "location": [3500, 1750, 1000],
         "measured": 300,
         "limit": {
           "min": 300,
@@ -375,6 +395,22 @@
         "message": "管線 L-B 彎頭間直管符合（最短 300 mm ≥ 300 mm）"
       },
       {
+        "ruleId": "SelfCollision",
+        "isViolation": false,
+        "severity": "error",
+        "objectIds": [
+          "L-B"
+        ],
+        "location": [3500, 2050, 1000],
+        "measured": 200,
+        "limit": {
+          "min": 0,
+          "max": null
+        },
+        "unit": "mm",
+        "message": "管線 L-B 沒有自己碰撞（最緊為第 1 段與第 3 段，間隙 200 mm）"
+      },
+      {
         "ruleId": "Collision",
         "isViolation": false,
         "severity": "error",
@@ -382,7 +418,7 @@
           "L-A",
           "L-B"
         ],
-        "location": [3350, 2600, 1000],
+        "location": [7450, 2600, 1000],
         "measured": 200,
         "limit": {
           "min": 0,
@@ -399,7 +435,7 @@
           "L-A",
           "L-B"
         ],
-        "location": [3350, 2600, 1000],
+        "location": [7450, 2600, 1000],
         "measured": 200,
         "limit": {
           "min": 100,

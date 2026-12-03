@@ -50,6 +50,7 @@ public static class RuleChecker
                 PipeVsObstacles(info);
                 PipeVsZones(info);
                 Bends(info);
+                SelfCollisions(info);
                 Components(info);
             }
             PipePairs(infos);
@@ -165,6 +166,72 @@ public static class RuleChecker
         }
 
         // =====================================================================
+        // 同一條管線自己碰撞
+        // =====================================================================
+        /// <summary>
+        /// 不相鄰（中間至少隔一段）的兩段：間隙 = 中心線距離 − 2 × 碰撞半徑，&lt; 0 為碰撞（貼合可以；同一條管線不要求淨距）。
+        /// 以尖角頂點建模時，Z 字或 U 字轉折的兩條腿距離 = 中間段長度，所以中間段 ≥ 外徑（含保溫）時不會被誤判。
+        /// 相鄰兩段往回折（夾角 &gt; 90 度）時兩段在折點附近必定重疊，也算碰撞（量測值為夾角）。
+        /// 沒有違規時，至少有一對不相鄰線段的管線輸出最緊的那一對作為通過紀錄。
+        /// </summary>
+        private void SelfCollisions(PolylineInfo info)
+        {
+            var pipe = info.Pipe;
+            int n = info.SegmentCount;
+            double twoR = 2 * pipe.CollisionRadiusMm;
+            bool any = false;
+            double tight = double.MaxValue;
+            Vec3 tightLoc = default;
+            string tightPair = "";
+
+            for (int i = 0; i + 1 < n; i++)
+            {
+                var a = info.Seg(i).Direction;
+                var b = info.Seg(i + 1).Direction;
+                double la = a.Length, lb = b.Length;
+                if (la <= 0 || lb <= 0) continue;
+                double cos = a.Dot(b) / (la * lb);
+                if (cos < -1e-9)
+                {
+                    any = true;
+                    double angle = Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI;
+                    Add(RuleIds.SelfCollision, true, new[] { pipe.Id }, pipe.Points[i + 1], angle, new RuleLimit(null, 90), "度",
+                        $"管線 {pipe.Id} 第 {i} 與第 {i + 1} 段往回折（夾角 {F(angle)} 度 > 90 度），兩段在折點附近重疊");
+                }
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = i + 2; j < n; j++)
+                {
+                    var si = info.Seg(i);
+                    var sj = info.Seg(j);
+                    var (t1, t2) = SegmentSegment.ClosestParameters(si, sj);
+                    var p = si.PointAt(t1);
+                    var q = sj.PointAt(t2);
+                    double gap = p.DistanceTo(q) - twoR;
+                    var mid = (p + q) * 0.5;
+                    if (gap < -_eps)
+                    {
+                        any = true;
+                        Add(RuleIds.SelfCollision, true, new[] { pipe.Id }, mid, gap, new RuleLimit(0, null), "mm",
+                            $"管線 {pipe.Id} 第 {i} 段與第 {j} 段碰撞（間隙 {F(gap)} mm，負值為重疊）");
+                    }
+                    else if (gap < tight)
+                    {
+                        tight = gap;
+                        tightLoc = mid;
+                        tightPair = $"第 {i} 段與第 {j} 段";
+                    }
+                }
+            }
+
+            if (!any && tight < double.MaxValue)
+                Add(RuleIds.SelfCollision, false, new[] { pipe.Id }, tightLoc, tight, new RuleLimit(0, null), "mm",
+                    $"管線 {pipe.Id} 沒有自己碰撞（最緊為{tightPair}，間隙 {F(tight)} mm）");
+        }
+
+        // =====================================================================
         // 兩彎頭之間的最小直管長度
         // =====================================================================
         private void Bends(PolylineInfo info)
@@ -234,6 +301,92 @@ public static class RuleChecker
                 if (spec[i]!.Handwheel is { } hw)
                     Handwheel(info, c, hw);
             }
+            ComponentBodies(info, spec, valid);
+        }
+
+        private int PipeIndex(PipeDef p)
+        {
+            for (int i = 0; i < _pipes.Count; i++)
+                if (ReferenceEquals(_pipes[i], p)) return i;
+            return -1;
+        }
+
+        /// <summary>
+        /// 元件本體（<see cref="ComponentGeometry.BodyBox"/>）對障礙物（管到障礙物淨距）、其他管線與其上的元件本體（管間淨距）的淨距，
+        /// 以及侵入策略為禁止的維修／操作區。違規逐筆輸出；整條管線沒有違規時輸出「餘裕最小」的那筆通過紀錄。
+        /// 量測值 = 間隙（重疊時為 0；管線為中心線距離 − 管半徑，負值為穿透），限值 = 該淨距。
+        /// </summary>
+        private void ComponentBodies(PolylineInfo info, ComponentTypeSpec?[] spec, bool[] valid)
+        {
+            var pipe = info.Pipe;
+            double obClr = _rules.Clearance.PipeToObstacleMinMm, ppClr = _rules.Clearance.PipeToPipeMinMm;
+            bool any = false, anyCandidate = false;
+            double tightMargin = double.MaxValue, tightGap = 0, tightLimit = 0;
+            string tightComp = "", tightObj = "";
+            Vec3 tightLoc = default;
+
+            void Consider(PlacedComponent c, Vec3 center, string objId, string objText, bool overlaps, double gap, double limit)
+            {
+                anyCandidate = true;
+                bool bad = overlaps || gap < limit - _eps;
+                if (bad)
+                {
+                    any = true;
+                    Add(RuleIds.ComponentBody, true, new[] { pipe.Id, c.Id, objId }, center, overlaps ? Math.Min(gap, 0) : gap,
+                        new RuleLimit(limit, null), "mm",
+                        overlaps
+                            ? $"元件 {c.Id}（{c.Type}）本體與{objText} {objId} 重疊"
+                            : $"元件 {c.Id}（{c.Type}）本體與{objText} {objId} 的淨距 {F(gap)} mm，小於 {F(limit)} mm");
+                }
+                else if (gap - limit < tightMargin)
+                {
+                    tightMargin = gap - limit; tightGap = gap; tightLimit = limit;
+                    tightComp = c.Id; tightObj = objId; tightLoc = center;
+                }
+            }
+
+            for (int i = 0; i < pipe.Components.Count; i++)
+            {
+                if (!valid[i] || spec[i]?.Size is not { } size) continue;
+                var c = pipe.Components[i];
+                var seg = info.Seg(c.SegmentIndex);
+                double len = seg.Direction.Length;
+                var center = seg.PointAt(len == 0 ? 0 : c.DistanceFromStartMm / len);
+                if (ComponentGeometry.BodyBox(center, seg.Direction, size) is not { } body) continue;
+
+                foreach (var ob in _scene.Obstacles)
+                {
+                    var (ov, dist) = ComponentGeometry.ToShape(body, ob.Shape, _eps);
+                    Consider(c, center, ob.Id, "障礙物", ov, dist, obClr);
+                }
+                foreach (var other in _pipes)
+                {
+                    if (other.Id == pipe.Id) continue;
+                    double best = double.MaxValue;
+                    for (int k = 0; k + 1 < other.Points.Count; k++)
+                        best = Math.Min(best, SegmentAabb.Distance(new Segment(other.Points[k], other.Points[k + 1]), body));
+                    if (best == double.MaxValue) continue;
+                    double gap = best - other.CollisionRadiusMm;
+                    Consider(c, center, other.Id, "管線", gap < -_eps, gap, ppClr);
+
+                    // 其他管線的元件本體：保持管間淨距。每一對只檢查一次（只比清單中排在後面的管線），避免同一對重複報告
+                    if (PipeIndex(other) <= PipeIndex(pipe)) continue;
+                    foreach (var o in ComponentGeometry.ShapesOf(other, _rules))
+                        if (o.Body is { } ob2)
+                            Consider(c, center, o.Component.Id, "元件", ShapeOverlap.Overlaps(body, ob2, _eps), ShapeDistance.Between(body, ob2), ppClr);
+                }
+                foreach (var zone in _scene.ServiceZones)
+                {
+                    var policy = zone.Kind == ServiceZoneKind.Maintenance ? _rules.ServiceZonePolicy.Maintenance : _rules.ServiceZonePolicy.Operation;
+                    if (policy != ZonePolicy.Forbid) continue;
+                    string kindText = zone.Kind == ServiceZoneKind.Maintenance ? "維修區" : "操作區";
+                    Consider(c, center, zone.Id, kindText, ShapeOverlap.Overlaps(body, zone.Box, _eps), ShapeDistance.Between(body, zone.Box), 0);
+                }
+            }
+
+            if (!any && anyCandidate)
+                Add(RuleIds.ComponentBody, false, new[] { pipe.Id, tightComp, tightObj }, tightLoc, tightGap, new RuleLimit(tightLimit, null), "mm",
+                    $"管線 {pipe.Id} 的元件本體淨距符合（最緊為 {tightComp} 對 {tightObj}，{F(tightGap)} mm ≥ {F(tightLimit)} mm）");
         }
 
         private static string StraightRuleId(string type) => type switch
@@ -312,10 +465,10 @@ public static class RuleChecker
                 return;
             }
 
-            var center = p + hw.CenterOffsetFromAxisMm;
+            var center = HandwheelGeometry.Center(p, hw);
             double height = center.Z - _scene.FloorZ;
             var range = hw.HeightAboveFloorMm;
-            bool badHeight = height < range.Min - _eps || height > range.Max + _eps;
+            bool badHeight = !HandwheelGeometry.HeightOk(center, hw, _scene.FloorZ, _eps);
             Add(RuleIds.HandwheelHeight, badHeight, new[] { pipe.Id, comp.Id }, center, height,
                 new RuleLimit(range.Min, range.Max), "mm",
                 badHeight
@@ -323,25 +476,14 @@ public static class RuleChecker
                     : $"元件 {comp.Id} 手輪中心離地 {F(height)} mm，在範圍 {F(range.Min)}–{F(range.Max)} mm 內");
 
             // ---- 淨空區 ----
-            Aabb? zoneBox = null;
-            AxisCylinder? zoneCyl = null;
-            switch (hw.ClearanceZone)
-            {
-                case CylinderClearanceZone cz:
-                    zoneCyl = new AxisCylinder(center.With(Axis.Z, center.Z - cz.HeightMm / 2), cz.RadiusMm, cz.HeightMm, Axis.Z);
-                    break;
-                case BoxClearanceZone bz:
-                    var half = bz.SizeMm * 0.5;
-                    zoneBox = new Aabb(center - half, center + half);
-                    break;
-            }
+            var (zoneBox, zoneCyl) = HandwheelGeometry.Zone(center, hw.ClearanceZone);
 
             var ids = new List<string> { pipe.Id, comp.Id };
             int intruders = 0;
 
             foreach (var ob in _scene.Obstacles)
             {
-                if (ZoneOverlapsShape(zoneBox, zoneCyl, ob.Shape))
+                if (HandwheelGeometry.Overlaps(zoneBox, zoneCyl, ob.Shape, _eps))
                 {
                     intruders++;
                     ids.Add(ob.Id);
@@ -355,6 +497,15 @@ public static class RuleChecker
                     intruders++;
                     ids.Add(other.Id);
                 }
+                // 其他管線的元件本體也不可侵入（貼合可以）
+                foreach (var o in ComponentGeometry.ShapesOf(other, _rules))
+                {
+                    if (o.Body is { } ob2 && HandwheelGeometry.Overlaps(zoneBox, zoneCyl, new BoxShape(ob2), _eps))
+                    {
+                        intruders++;
+                        ids.Add(o.Component.Id);
+                    }
+                }
             }
 
             bool bad = intruders > 0;
@@ -363,15 +514,6 @@ public static class RuleChecker
                     ? $"元件 {comp.Id} 手輪淨空區內有 {intruders} 個物件侵入：{string.Join("、", ids.Skip(2))}"
                     : $"元件 {comp.Id} 手輪淨空區內無侵入物件");
         }
-
-        private bool ZoneOverlapsShape(Aabb? zoneBox, AxisCylinder? zoneCyl, Shape shape) => (zoneBox, zoneCyl, shape) switch
-        {
-            ({ } zb, _, BoxShape b) => ShapeOverlap.Overlaps(zb, b.Box, _eps),
-            ({ } zb, _, CylinderShape c) => ShapeOverlap.Overlaps(zb, c.Cylinder, _eps),
-            (_, { } zc, BoxShape b) => ShapeOverlap.Overlaps(zc, b.Box, _eps),
-            (_, { } zc, CylinderShape c) => ShapeOverlap.Overlaps(zc, c.Cylinder, _eps),
-            _ => false,
-        };
 
         private bool PipeIntrudesZone(PipeDef other, Aabb? zoneBox, AxisCylinder? zoneCyl)
         {

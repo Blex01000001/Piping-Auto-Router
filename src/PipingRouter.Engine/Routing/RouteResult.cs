@@ -77,9 +77,10 @@ public sealed record RouteDiagnosis(IReadOnlyList<RelaxationOutcome> Relaxations
     }
 }
 
-public sealed record RouteCost(long Length, long Bend, long Zone)
+/// <summary>成本分項（×1000 定點）。Placement = 元件放置偏好的成本（見 <see cref="ComponentPreference"/>），沒有偏好時為 0。</summary>
+public sealed record RouteCost(long Length, long Bend, long Zone, long Placement = 0)
 {
-    public long Total => Length + Bend + Zone;
+    public long Total => Length + Bend + Zone + Placement;
 }
 
 public sealed record RouteMetrics(double LengthMm, int BendCount, RouteCost Cost);
@@ -110,6 +111,12 @@ public sealed record RouteResult(
     public bool Success => Status == RouteStatus.Success;
 
     public IReadOnlyList<RouteWarning> Warnings { get; init; } = Array.Empty<RouteWarning>();
+
+    /// <summary>
+    /// 依元件序列放置的元件（沿流向排列）：位置以「折線第幾段、離該段起點多遠」表示，與人工管線的元件相同。
+    /// id = 管線 id + "-C" + 序號（從 1 起算）。沒有元件序列或失敗時為空。
+    /// </summary>
+    public IReadOnlyList<Scene.PlacedComponent> Components { get; init; } = Array.Empty<Scene.PlacedComponent>();
 
     /// <summary>
     /// 這條管線在連續座標下的規則檢查報告（對障礙物、維修區、最小直管等做精確檢查；見 <see cref="RouteResultExtensions.WithRuleReport"/>）。

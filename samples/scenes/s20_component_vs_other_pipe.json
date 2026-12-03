@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "name": "s20 手閥淨空區正好在另一條管線的直線上：多條管線時元件也要避開其他管線（假資料）",
+  "isSynthetic": true,
+  "units": "mm",
+  "floorZ": 0,
+  "bounds": {
+    "min": [0, 0, 0],
+    "max": [3000, 2400, 1600]
+  },
+  "obstacles": [],
+  "serviceZones": [],
+  "lines": [
+    {
+      "id": "L-A",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [50, 1050, 1050],
+        "direction": "+X"
+      },
+      "end": {
+        "position": [2950, 1050, 1050],
+        "direction": "-X"
+      },
+      "componentSequence": ["handValve"]
+    },
+    {
+      "id": "L-B",
+      "outerDiameterMm": 100,
+      "insulationThicknessMm": 0,
+      "start": {
+        "position": [250, 50, 1350],
+        "direction": "+Y"
+      },
+      "end": {
+        "position": [250, 2350, 1350],
+        "direction": "-Y"
+      },
+      "componentSequence": []
+    }
+  ],
+  "pipes": []
+}
