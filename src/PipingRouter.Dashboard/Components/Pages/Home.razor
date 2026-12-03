@@ -7,6 +7,7 @@
 @using PipingRouter.Engine.Rules
 @using PipingRouter.Engine.Scene
 @inject DashboardService Service
+@implements IDisposable
 
 <PageTitle>Piping Auto Router</PageTitle>
 
@@ -70,7 +71,12 @@
                 <button @onclick="ClearResults" disabled="@_busy">清除結果</button>
                 <button @onclick="ResetView">重設視角</button>
             </div>
-            @if (_busy) { <p class="busy">計算中…</p> }
+            @if (_busy)
+            {
+                <p class="busy">計算中…
+                    <button @onclick="CancelRun" disabled="@(_cts?.IsCancellationRequested ?? true)">取消</button>
+                </p>
+            }
         </section>
 
         <section>
@@ -266,6 +272,7 @@
     private readonly List<string> _errors = new();
     private readonly List<string> _warnings = new();
     private bool _busy;
+    private CancellationTokenSource? _cts;
     private PlanStrategy _strategy = PlanStrategy.Given;
     private bool _showErrors = true, _showWarnings = true, _showPassed;
 
@@ -384,14 +391,21 @@
         if (_scene is not { } scene || _rules is not { } rules || _routing is not { } routing) return;
         _busy = true;
         _errors.Clear(); _warnings.Clear();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
         try
         {
             var sw = Stopwatch.StartNew();
             if (_strategy == PlanStrategy.Exhaustive && scene.Lines.Count > DashboardService.ExhaustiveMaxLines) _strategy = PlanStrategy.Annealing;
             var strategy = _strategy;
-            var run = await Task.Run(() => DashboardService.RunPlan(scene, rules, routing, strategy));
-            var plan = run.Plan;
+            var run = await Task.Run(() => DashboardService.RunPlan(scene, rules, routing, strategy, token));
             sw.Stop();
+            if (run.Cancelled || run.Plan is not { } plan)
+            {
+                // 不顯示不完整的結果：畫面維持佈線前的狀態
+                _warnings.Add($"已取消（已佈線 {run.Evaluations} 種順序，耗時 {sw.Elapsed.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture)} 秒）。");
+                return;
+            }
             _plan = plan;
             _lineResults = plan.Results.ToArray();
             _report = plan.RuleReport;
@@ -411,9 +425,16 @@
         finally
         {
             _busy = false;
+            _cts?.Dispose();
+            _cts = null;
         }
         Rebuild();
     }
+
+    private void CancelRun() => _cts?.Cancel();
+
+    // 關掉分頁（連線結束）時一併取消，伺服器不再空轉
+    public void Dispose() => _cts?.Cancel();
 
     private void CheckManual()
     {

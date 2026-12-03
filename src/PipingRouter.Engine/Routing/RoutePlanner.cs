@@ -27,9 +27,18 @@ public sealed class RoutePlanner
     private readonly Dictionary<double, VoxelizeResult> _baseGrids = new();
     private readonly Dictionary<string, PlanEvaluation> _memo = new(StringComparer.Ordinal);
 
+    private readonly CancellationToken _cancellation;
+
+    /// <param name="cancellation">
+    /// 取消（例如 Dashboard 的「取消」按鈕）：在每條管線開始佈線前檢查，已取消就丟 <see cref="OperationCanceledException"/>。
+    /// 取消是使用者的操作，不是「無解」，所以不混進佈線結果；這是「錯誤以結果回傳」的唯一例外。
+    /// 被取消的順序不會進快取；順序策略（窮舉、退火）反覆呼叫 Evaluate，例外會一路傳出去讓它們一起停下。
+    /// 不檢查 A* 迴圈內部，所以取消最多慢一條管線的佈線時間生效。
+    /// </param>
     public RoutePlanner(SceneModel scene, RuleConfig rules, RoutingConfig config,
-        IRouter? router = null, VoxelizeOptions? options = null)
+        IRouter? router = null, VoxelizeOptions? options = null, CancellationToken cancellation = default)
     {
+        _cancellation = cancellation;
         _scene = scene;
         _rules = rules;
         _config = config;
@@ -70,6 +79,7 @@ public sealed class RoutePlanner
         foreach (int idx in order)
         {
             var line = lines[idx];
+            _cancellation.ThrowIfCancellationRequested();
             var result = RouteOne(line, routed);
             results[idx] = result;
             if (result.Success)

@@ -25,8 +25,8 @@ public enum PlanStrategy
     Annealing,
 }
 
-/// <summary>整體佈線結果與實際佈線過的不同順序數。</summary>
-public sealed record PlanRun(PlanEvaluation Plan, int Evaluations);
+/// <summary>整體佈線結果與實際佈線過的不同順序數；Cancelled 時 Plan 為 null（不顯示不完整的結果）。</summary>
+public sealed record PlanRun(PlanEvaluation? Plan, int Evaluations, bool Cancelled = false);
 
 /// <summary>結果檔的種類，依檔名結尾判斷（見 samples/results 的命名）。</summary>
 public enum ResultFileKind
@@ -82,7 +82,23 @@ public sealed class DashboardService
     /// 依策略決定佈線順序並佈所有管線，附上整體規則報告（含管對管檢查）。
     /// 做順序搜尋時關掉失敗診斷（每個順序都診斷太慢），選定順序後再用原設定重算一次，讓失敗的管線有診斷。
     /// </summary>
-    public static PlanRun RunPlan(SceneModel scene, RuleConfig rules, RoutingConfig routing, PlanStrategy strategy)
+    public static PlanRun RunPlan(SceneModel scene, RuleConfig rules, RoutingConfig routing, PlanStrategy strategy,
+        CancellationToken cancellation = default)
+    {
+        // Engine 以 OperationCanceledException 表示取消；這裡轉成結果，頁面只需要看 Cancelled。
+        RoutePlanner? search = null;
+        try
+        {
+            return RunPlanCore(scene, rules, routing, strategy, cancellation, p => search = p);
+        }
+        catch (OperationCanceledException)
+        {
+            return new PlanRun(null, search?.EvaluationCount ?? 0, Cancelled: true);
+        }
+    }
+
+    private static PlanRun RunPlanCore(SceneModel scene, RuleConfig rules, RoutingConfig routing, PlanStrategy strategy,
+        CancellationToken cancellation, Action<RoutePlanner> searching)
     {
         IRouteOrderStrategy s = strategy switch
         {
@@ -92,12 +108,14 @@ public sealed class DashboardService
         };
         if (strategy == PlanStrategy.Given)
         {
-            var direct = new RoutePlanner(scene, rules, routing);
+            var direct = new RoutePlanner(scene, rules, routing, cancellation: cancellation);
+            searching(direct);
             return new PlanRun(direct.AttachRuleReport(direct.Plan(s)), direct.EvaluationCount);
         }
-        var search = new RoutePlanner(scene, rules, routing with { DiagnoseOnFailure = false });
+        var search = new RoutePlanner(scene, rules, routing with { DiagnoseOnFailure = false }, cancellation: cancellation);
+        searching(search);
         var chosen = search.Plan(s);
-        var final = new RoutePlanner(scene, rules, routing);
+        var final = new RoutePlanner(scene, rules, routing, cancellation: cancellation);
         return new PlanRun(final.AttachRuleReport(final.Evaluate(chosen.Order)), search.EvaluationCount);
     }
 

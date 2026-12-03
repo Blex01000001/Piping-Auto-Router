@@ -121,6 +121,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   順序由 IRouteOrderStrategy.Choose(lineCount, evaluate) 決定（內建：GivenOrder／FixedOrder／ExhaustiveOrder／AnnealingOrder；
   新策略只要實作這個介面，Router 與 Planner 都不用改）。Evaluate 對同一順序有快取；Results[i] 對應 scene.Lines[i]。
   Planner 不是執行緒安全的。第一條佈線的管線不受影響，後面的管線成本只會不減（只多了限制）。
+  建構子可帶 `CancellationToken`：每條管線開始佈線前檢查，已取消丟 `OperationCanceledException`（順序策略跟著停）。
 - 模擬退火（Routing/AnnealingOrderStrategy，參數 planning.annealing）：從給定順序出發，鄰居 = 交換兩條或把一條移到別的位置；
   變好或相同就接受、變差 Δ 以 exp(−Δ/T) 接受；T 從 initialTemperature 等比降到 finalTemperature（成本單位，比較時 ×1000）；
   呼叫 evaluate 恰好 maxEvaluations 次（含起點），回傳看過 Score 最小的順序。亂數只來自 `DeterministicRandom(planning.annealing.seed)`，
@@ -151,7 +152,8 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   「開啟既有結果」依檔名結尾判斷種類（`.route.json`／`.plan*.json`／`.rules.json`），場景取結果檔名第一個「.」之前 + `.json`。
   換場景或設定會清掉舊結果。佈線結果的元件（`RouteResult.Components`）與人工管線的元件用同一套顯示，屬於該佈線需求的群組。3D 只標示違規（error 紅、warning 橘），點規則報告的一列會把視角中心移到該位置。
   佈線順序可選「場景給定／窮舉（≤ 7 條）／模擬退火」；做順序搜尋時關掉失敗診斷，選定順序後再用原設定重算一次（失敗的管線才有診斷），
-  並顯示實際佈線過的順序數。Dashboard 不做任何判斷，所有數字都來自 Engine；耗時（Stopwatch）只在 Dashboard 顯示，不進 Engine 或 JSON。
+  並顯示實際佈線過的順序數。佈線中有「取消」按鈕（關掉分頁也會取消）；`DashboardService.RunPlan` 把取消轉成 `PlanRun.Cancelled`，
+  頁面顯示「已取消（已佈線 N 種順序）」並保留佈線前的畫面，不顯示不完整的結果。Dashboard 不做任何判斷，所有數字都來自 Engine；耗時（Stopwatch）只在 Dashboard 顯示，不進 Engine 或 JSON。
   3D 物件都帶 `Groups`（顯示開關：圖層 `layer:*`、佈線需求 `line:{id}`、人工管線 `pipe:{id}`，任一群組隱藏就隱藏）與 `Info`
   （點選時顯示的文字，由 `ViewBuilder` 組好，JS 只負責顯示）。點選優先度：吸附誤差 ＞ 一般物件 ＞ 區域類（維修區、手輪淨空區）。
   手輪淨空區的位置照 `RuleChecker.Handwheel` 的定義（圓柱沿 Z、以手輪中心為高度中點；方塊以手輪中心為中心）；
@@ -180,7 +182,9 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 最小直管長度向上取整成格數，只約束兩個彎頭之間 — 使用者確認；向上取整保證檢查器必然通過 — 不要約束起點接口段與最後一段，也不要改成四捨五入。
 - 接口 `direction` = 接口外向法線（管線離開接口時行進的方向）— 起訖兩端用同一種語意 — 不要把終點的方向解讀成「抵達方向」。
 - 成本用整數定點（×1000，`CostUnits.Scale`）— 平手判斷與確定性 — 不要用 double 比較或累加成本。
-- 錯誤以結果回傳（`LoadResult`、`RouteFailure`），不丟例外 — 使用者要求「無解要有原因、不可當機」— 例外只用於程式員誤用（例如無效的佈線順序、窮舉策略超過上限）。
+- 錯誤以結果回傳（`LoadResult`、`RouteFailure`），不丟例外 — 使用者要求「無解要有原因、不可當機」— 例外只用於程式員誤用（例如無效的佈線順序、窮舉策略超過上限）
+  與使用者取消（`RoutePlanner` 的 `CancellationToken` → `OperationCanceledException`；取消不是無解，不混進佈線結果）。
+- 取消只在 `RoutePlanner` 每條管線開始前檢查，不進 A* 迴圈、不改 `IRouter` — 使用者決定 — 不要為取消改 `IRouter` 簽名；被取消的順序不進快取。
 - 種子只決定「同一狀態有多個等成本前驅時留哪一個」與「等成本終點狀態選哪個」— 這樣備選方案保證等成本；在優先佇列鍵裡加雜湊試過無效（f 值本來就不同）— 不要改回在排序鍵裡加雜湊。
 - 啟發函數用 BFS 距離場 + 彎頭下界；seed ≠ 0 時展開完整個最佳平台 — 使用者決定：曼哈頓 + 彎頭下界只讓 s03 少 2%，BFS 讓 s14 從 190 萬降到 1.3 萬；
   但啟發函數越準，A* 越會沿一側直衝終點、看不到另一側的等成本前驅，種子就選不到備選（s13 測試會失敗）— 不要拿掉最佳平台展開，
