@@ -49,5 +49,5 @@
 - 退火的溫度自動校準（依起點附近鄰居的 Score 差決定 initialTemperature），免得場景尺度不同時要手調。
 - 平行評估多個佈線順序（每個執行緒一個 `RoutePlanner`）。
 - 規則報告依規則／嚴重度匯出 CSV，供設計審查清單使用。
-- Dashboard：場景編輯與上傳、選擇順序策略（例如 `ExhaustiveOrderStrategy`）、瀏覽同成本備選方案（`LineRouter.RouteAlternatives`）、比較兩次結果。
+- Dashboard：場景編輯與上傳、瀏覽同成本備選方案（`LineRouter.RouteAlternatives`）、比較兩次結果、3D 顯示規則報告的通過紀錄。
 - 支援非軸向圓柱或一般方向的方塊（OBB）。

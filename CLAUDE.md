@@ -50,7 +50,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 | `tests/PipingRouter.Tests/Rules/RuleTestKit.cs`、`Routing/RouteTestKit.cs` | 測試共用工具：範例設定、場景建構、`AssertValid`（含元件規則）、參考 Dijkstra（`ReferenceOptimum`、`ReferenceOptimumWithComponents`） |
 | `tests/PipingRouter.Tests/Routing/GoldenFiles.cs` | golden 比對與 `UPDATE_GOLDEN=1` 重新產生 |
 | `tests/PipingRouter.Tests/ArchitectureTests.cs` | 相依方向檢查（Engine 無參考、Tests／Dashboard 只參考 Engine、sln 含三個專案） |
-| `src/PipingRouter.Dashboard/Services/DashboardService.cs` | Dashboard 與 Engine 之間的薄層：讀場景／設定、佈線（`RoutePlanner` 依場景順序 + 規則報告）、檢查人工管線、開啟 `samples/results` 結果檔 |
+| `src/PipingRouter.Dashboard/Services/DashboardService.cs` | Dashboard 與 Engine 之間的薄層：讀場景／設定、佈線（`RoutePlanner` + 順序策略 給定／窮舉／退火 + 規則報告，可取消）、檢查人工管線、開啟 `samples/results` 結果檔 |
 | `src/PipingRouter.Dashboard/Services/DataCatalog.cs` | 資料夾位置（appsettings `DataRoot`，空字串時往上找 sln）與檔案清單 |
 | `src/PipingRouter.Dashboard/Services/ViewModel.cs`、`ViewBuilder.cs` | 傳給 3D 檢視器的資料（camelCase）、顯示群組（`ViewGroups`）、點選資訊文字的組成 |
 | `src/PipingRouter.Dashboard/Components/Pages/Home.razor` | 唯一的頁面：選檔、按鈕、結果表、規則報告表 |
@@ -155,8 +155,8 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 搜尋狀態編碼（Routing/StateLayout）：(格子, 方向, run, 元件序列進度 comp)；沒有元件序列時 comp 恆為 0、ComponentCount = 1。
   方向表（Routing/DirectionSet）：目前只有 Axis6；45 度日後新增方向集合並擴充 BendClass 即可，搜尋主體不用改。
 - 形狀重疊（Geometry/ShapeOverlap）的語意：兩形狀各內縮 eps 後做閉集合相交，貼合不算重疊。
-- Dashboard（src/PipingRouter.Dashboard）：只有一個頁面（`/`，InteractiveServer、不預先轉譯）。「佈線」= `RoutePlanner` 依場景順序
-  （`GivenOrderStrategy`）＋ `AttachRuleReport`，在 `Task.Run` 裡執行；「檢查人工管線」= `RuleChecker.Check(scene, rules)`；
+- Dashboard（src/PipingRouter.Dashboard）：只有一個頁面（`/`，InteractiveServer、不預先轉譯）。「佈線」= `RoutePlanner` 依選定的順序策略
+  （見下方）＋ `AttachRuleReport`，在 `Task.Run` 裡執行；「檢查人工管線」= `RuleChecker.Check(scene, rules)`；
   「開啟既有結果」依檔名結尾判斷種類（`.route.json`／`.plan*.json`／`.rules.json`），場景取結果檔名第一個「.」之前 + `.json`。
   換場景或設定會清掉舊結果。佈線結果的元件（`RouteResult.Components`）與人工管線的元件用同一套顯示，屬於該佈線需求的群組。3D 只標示違規（error 紅、warning 橘），點規則報告的一列會把視角中心移到該位置。
   佈線順序可選「場景給定／窮舉（≤ 7 條）／模擬退火」；做順序搜尋時關掉失敗診斷，選定順序後再用原設定重算一次（失敗的管線才有診斷），
@@ -273,11 +273,12 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 Visual Studio 把 `PipingRouter.Dashboard` 設為啟動專案後按 ▶。Engine 是類別庫，不能直接啟動。
 
 ## 範圍
-第一階段（Engine + Tests）已完成；第二階段已完成 Dashboard 第一版（選檔、佈線、結果與規則報告、3D 檢視）。第一階段內容：幾何、場景／設定 JSON、精確規則檢查、保守式體素化、單條管線軸向 A*
-（彎頭成本、最小直管長度、失敗診斷、確定性與種子）、結果／規則報告／整體計畫 JSON、多條管線順序評估介面。
-第二階段也已完成元件序列佈線（逆止閥 → 手閥 → 流量計…，見約定）。
-後續階段（架構已預留位置，尚未實作）：Dashboard 的後續功能（見 TODO）、MCTS／遺傳演算法／模擬退火的順序策略、45 度彎頭（DirectionSet）。
-具體的待辦與已知問題見 `docs/TODO.md`。
+- 第一階段（已完成）：幾何、場景／設定 JSON、精確規則檢查、保守式體素化、單條管線軸向 A*（彎頭成本、最小直管、失敗診斷、確定性與種子）、
+  結果／規則報告／整體計畫 JSON、多條管線順序評估介面。
+- 第二階段（已完成）：Dashboard（選檔、佈線與取消、順序策略、結果與規則報告、3D 檢視與點選、顯示開關）、BFS 距離場啟發函數、
+  元件序列佈線（直管段、手輪、本體、放置偏好含逐項指定）、多條管線互相避開（含元件）、模擬退火順序搜尋、
+  自交／元件本體／元件對元件規則、完整的失敗診斷（含維修區、已佈的其他管線）。
+- 尚未實作（架構已預留）：45 度彎頭（DirectionSet）、遺傳演算法／MCTS 順序策略、Dashboard 自動化測試。具體見 `docs/TODO.md`。
 
 ## 使用者的工作習慣
 - 回覆用繁體中文；commit 訊息用英文。
@@ -287,7 +288,9 @@ Visual Studio 把 `PipingRouter.Dashboard` 設為啟動專案後按 ▶。Engine
 
 ## Git 規則
 - 在 session 指定的開發分支上開發（目前是 `claude/magical-lamport-1nahxu`）。它的 PR 合併後，新工作先從最新 `main` 重開。
-- 使用者說「合併到 main」時：用 GitHub MCP 工具建立 PR 再 merge（`expectedHeadSha` 用完整 40 字元 SHA）。
+- 使用者說「合併到 main」時：GitHub MCP 工具已停用，改用 `gh api` REST 建立 PR（`POST repos/{owner}/{repo}/pulls`）再 merge
+  （`PUT .../pulls/{n}/merge`，帶 `sha` = 完整 40 字元 head SHA）；`gh pr` 等指令走 GraphQL，在這個環境不能用。
+  合併後把開發分支快轉到最新 `main` 再推上去（只含已合併的歷史）。
 - 每完成一個獨立的修改就 commit。commit 訊息第一行簡述改了什麼，需要時空一行補充原因。
 - 需要了解過去的修改時，用 `git log` 查詢。
 
