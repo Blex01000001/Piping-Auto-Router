@@ -55,18 +55,31 @@ public sealed record RouteConstraints(double MinStraightBetweenBendsMm, bool Enf
 /// <summary>
 /// 元件放置判斷需要的場景資訊：地面高度、障礙物、維修／操作區與淨距。判斷公式與規則檢查器相同
 /// （<see cref="HandwheelGeometry"/>、<see cref="ComponentGeometry"/>）。
-/// 只看障礙物與維修區；其他管線侵入淨空區或太靠近本體，由整體計畫的規則報告抓出（佈線器拿不到其他管線的折線）。
+/// 預設只看障礙物與維修區；多條管線依序佈線時，Planner 以 <see cref="WithPipes"/> 帶入「前面已佈好的管線」，
+/// 放置時也要求手輪淨空區不被它們侵入、本體與它們保持管間淨距（與規則檢查器的 HandwheelClearance／ComponentBody 相同）。
 /// </summary>
 public sealed class ComponentSite
 {
     private readonly SceneModel _scene;
     private readonly RuleConfig _rules;
+    private readonly IReadOnlyList<PipeDef> _pipes;
 
-    public ComponentSite(SceneModel scene, RuleConfig rules)
+    public ComponentSite(SceneModel scene, RuleConfig rules) : this(scene, rules, Array.Empty<PipeDef>())
+    {
+    }
+
+    private ComponentSite(SceneModel scene, RuleConfig rules, IReadOnlyList<PipeDef> pipes)
     {
         _scene = scene;
         _rules = rules;
+        _pipes = pipes;
     }
+
+    /// <summary>已佈好的其他管線（放置時要避開）。</summary>
+    public IReadOnlyList<PipeDef> OtherPipes => _pipes;
+
+    /// <summary>同一個場景與規則，另外要避開這些已佈好的管線。</summary>
+    public ComponentSite WithPipes(IReadOnlyList<PipeDef> pipes) => new(_scene, _rules, pipes);
 
     public double EpsilonMm => _rules.EpsilonMm;
 
@@ -91,6 +104,12 @@ public sealed class ComponentSite
             var policy = zone.Kind == ServiceZoneKind.Maintenance ? _rules.ServiceZonePolicy.Maintenance : _rules.ServiceZonePolicy.Operation;
             if (policy == ZonePolicy.Forbid && Geometry.ShapeOverlap.Overlaps(body, zone.Box, eps)) return false;
         }
+        // 已佈好的其他管線：間隙 = 中心線到本體距離 − 管半徑，要 ≥ 管間淨距
+        double ppClr = _rules.Clearance.PipeToPipeMinMm;
+        foreach (var p in _pipes)
+            for (int i = 0; i + 1 < p.Points.Count; i++)
+                if (Geometry.SegmentAabb.Distance(new Geometry.Segment(p.Points[i], p.Points[i + 1]), body) - p.CollisionRadiusMm < ppClr - eps)
+                    return false;
         return true;
     }
 
@@ -102,6 +121,16 @@ public sealed class ComponentSite
         var (box, cyl) = HandwheelGeometry.Zone(wheel, hw.ClearanceZone);
         foreach (var ob in _scene.Obstacles)
             if (HandwheelGeometry.Overlaps(box, cyl, ob.Shape, EpsilonMm)) return false;
+        // 已佈好的其他管線不可侵入淨空區：中心線到淨空區距離 < 管半徑 − eps 即為侵入（貼合可以）
+        foreach (var p in _pipes)
+            for (int i = 0; i + 1 < p.Points.Count; i++)
+            {
+                var seg = new Geometry.Segment(p.Points[i], p.Points[i + 1]);
+                double dist = box is { } b ? Geometry.SegmentAabb.Distance(seg, b)
+                            : cyl is { } c ? Geometry.SegmentCylinder.Distance(seg, c)
+                            : double.MaxValue;
+                if (dist < p.CollisionRadiusMm - EpsilonMm) return false;
+            }
         return true;
     }
 }

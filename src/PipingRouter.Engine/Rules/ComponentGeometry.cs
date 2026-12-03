@@ -48,4 +48,33 @@ public static class ComponentGeometry
         Scene.CylinderShape c => (ShapeOverlap.Overlaps(body, c.Cylinder, eps), ShapeDistance.Between(body, c.Cylinder)),
         _ => (false, double.MaxValue),
     };
+
+    /// <summary>
+    /// 一條管線上每個元件的實體範圍：本體方塊（沒有尺寸或線段不是軸向時為 null）與手輪淨空區
+    /// （只有水平段上的手輪元件；方塊或圓柱其一）。位置 = 第 SegmentIndex 段起點沿線段 DistanceFromStartMm，
+    /// 與規則檢查器相同；型錄沒有的類型或位置無效的元件略過。順序與 pipe.Components 相同。
+    /// </summary>
+    public static IEnumerable<PlacedShapes> ShapesOf(Scene.PipeDef pipe, RuleConfig rules)
+    {
+        foreach (var c in pipe.Components)
+        {
+            int s = c.SegmentIndex;
+            if (s < 0 || s + 1 >= pipe.Points.Count) continue;
+            if (!rules.ComponentTypes.TryGetValue(c.Type, out var spec)) continue;
+            var a = pipe.Points[s];
+            var d = pipe.Points[s + 1] - a;
+            double len = d.Length;
+            if (len <= 0) continue;
+            var center = a + d * (c.DistanceFromStartMm / len);
+            var body = BodyBox(center, d, spec.Size);
+            Aabb? wheelBox = null;
+            AxisCylinder? wheelCyl = null;
+            if (spec.Handwheel is { } hw && Math.Abs(d.Z) <= 1e-9 * len)
+                (wheelBox, wheelCyl) = HandwheelGeometry.Zone(HandwheelGeometry.Center(center, hw), hw.ClearanceZone);
+            yield return new PlacedShapes(c, center, body, wheelBox, wheelCyl);
+        }
+    }
 }
+
+/// <summary>一個已放置元件的實體範圍（見 <see cref="ComponentGeometry.ShapesOf"/>）。</summary>
+public sealed record PlacedShapes(Scene.PlacedComponent Component, Vec3 Center, Aabb? Body, Aabb? WheelBox, AxisCylinder? WheelCylinder);

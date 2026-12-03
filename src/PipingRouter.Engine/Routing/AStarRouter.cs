@@ -520,6 +520,7 @@ public sealed class AStarRouter : IRouter
         if ((f & CellFlags.Zone) != 0) parts.Add("維修／操作區");
         if ((f & CellFlags.OutsideBounds) != 0) parts.Add("場景範圍外");
         if ((f & CellFlags.OtherPipe) != 0) parts.Add("其他管線及其管間淨距範圍");
+        if ((f & CellFlags.OtherComponent) != 0) parts.Add("其他管線的元件本體或手輪淨空區");
         return parts.Count == 0 ? "未知" : string.Join("、", parts);
     }
 

@@ -113,8 +113,9 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 備選方案（LineRouter.RouteAlternatives）：換種子（config 種子 + 1、+ 2…）重跑並依路徑去重；每條成本相同、都合法；
   路徑只有一種時會少於要求的條數。
 - 多條管線（Routing/RoutePlanner，預留給 MCTS／遺傳演算法／模擬退火）：依「佈線順序」逐條佈線；每條管線從乾淨的基底格子
-  Clone 出來，蓋上前面「成功」的管線（VoxelGrid.StampCapsule，邊距 = 兩管半徑和 + 管間最小淨距；旗標 OtherPipe），
-  再交給 IRouter。PlanEvaluation.Score = 成功管線成本總和 + 失敗條數 × 失敗懲罰（設定檔 planning.failurePenalty，範例值 1,000,000，
+  Clone 出來，蓋上前面「成功」的管線（VoxelGrid.StampCapsule，邊距 = 兩管半徑和 + 管間最小淨距；旗標 OtherPipe）
+  與它們的元件（`ComponentGeometry.ShapesOf`；本體 StampBox 邊距 = 這條管半徑 + 管間淨距、手輪淨空區 StampBox／StampCylinder 邊距 = 這條管半徑；
+  旗標 OtherComponent），並把前面的管線放進這次約束的 `ComponentSite`，再交給 IRouter。元件對元件（本體對淨空區等）不檢查。PlanEvaluation.Score = 成功管線成本總和 + 失敗條數 × 失敗懲罰（設定檔 planning.failurePenalty，範例值 1,000,000，
   ×1000 定點）——懲罰要大到「少失敗」永遠優先於「少成本」，太小時失敗一條反而比繞路便宜（有測試示範）。
   順序由 IRouteOrderStrategy.Choose(lineCount, evaluate) 決定（內建：GivenOrder／FixedOrder／ExhaustiveOrder／AnnealingOrder；
   新策略只要實作這個介面，Router 與 Planner 都不用改）。Evaluate 對同一順序有快取；Results[i] 對應 scene.Lines[i]。
@@ -128,7 +129,8 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   元件→元件 h1+h2+max(下游1, 上游2)、元件→終點 h+下游、元件→彎頭 max(h+下游, 最小直管)（保守）、彎頭→彎頭 最小直管；
   h = 本體長度 / 2，上下游 = 直管段倍數 × 外徑。手輪元件只能在水平段、高度合規、淨空區不碰障礙物；
   有尺寸的元件本體（`ComponentGeometry.BodyBox`：長沿管線、寬沿另一水平軸、高沿 Z，垂直管兩個水平方向取 max(寬, 高)）
-  不碰障礙物且淨距 ≥ 管到障礙物淨距、不碰禁止的維修區（`ComponentSite`；不看其他管線，由規則報告抓）。
+  不碰障礙物且淨距 ≥ 管到障礙物淨距、不碰禁止的維修區（`ComponentSite`）；多條管線時 Planner 以 `ComponentSite.WithPipes` 帶入前面已佈的管線，
+  手輪淨空區不可被它們侵入、本體與它們保持管間淨距（單條佈線不看其他管線）。
   放置偏好（RoutingConfig.ComponentPreferences，以類型為鍵）：nearStart = 元件放下前每走一步加 round(權重 × 格長 × 1000)，
   nearEnd = 放下後每走一步加；非負成本，啟發函數不含它，仍可採納。成本記在 `RouteCost.Placement`（JSON `metrics.cost.placement`）。
   範例值 0.01／mm 遠小於長度權重，只在等長路徑之間挑位置；沒有偏好的元件由種子在等成本位置之間挑。序列裡有型錄沒有的類型或缺少型錄／場景資訊 → InvalidInput。
@@ -187,6 +189,8 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 規則報告 JSON 的數值四捨五入到 1e-6 mm — 報告給人看，不讓 1e-12 的數值雜訊進檔案 — 不要在 `RuleChecker` 本身做四捨五入（判斷要用原值）。
 - Three.js 以固定版本檔案放在 `wwwroot/lib/three/`、用 import map 載入 — 使用者決定：不引入 npm／LibMan 等建置工具、離線可用 — 不要改成 CDN 或 npm；升級時整批替換檔案並更新本檔版本號。
 - Dashboard 第一版不寫自動化測試，改用建置 + Playwright 截圖人工檢查 — 使用者決定（Tests 只參考 Engine、不加 bUnit）— 要加測試先討論另開測試專案。
+- 已佈管線經 `RouteConstraints.Site`（`ComponentSite.WithPipes`）傳給佈線器，不改 `IRouter` 介面；前面管線的元件用新旗標 `CellFlags.OtherComponent` 蓋進格子
+  — 使用者決定：介面不動、失敗訊息分得出是被元件擋住 — 不要為此改 `IRouter.Route` 的簽名，也不要改用 OtherPipe 旗標。
 - 順序搜尋先做模擬退火，種子獨立（planning.annealing.seed），PlanJson 不記錄策略與評估次數 — 使用者決定 — 不要共用 search.seed，也不要把策略資訊塞進 PlanJson 而不先討論。
 - 搜尋狀態一律經 `StateLayout` 編碼、方向一律經 `DirectionSet` — 元件序列與 45 度只需擴充這兩處 — 不要在 `AStarRouter` 寫死方向數或狀態公式。
 - 元件放置是「放下並沿原方向前進一步」的轉移，元件→彎頭用 max(h+下游, 最小直管) — 使用者決定（保守）：精確計算要多一個「距上一個彎頭」的計數，狀態數再乘十幾倍 —
@@ -225,6 +229,8 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - `RouteResultJson`／`PlanJson`／`RuleReportJson` 的欄位順序與明確的 `null` — 看起來可以省略 — golden 檔逐位元比對，Dashboard 也依賴固定的形狀；改了要重產 golden 並先問使用者。
 - `s18`／`s19` 是用程式產生後匯出的場景（接口間隔 400 mm、z = 350、中央一台設備）— 看起來很隨機 — 測試依賴「給定順序失敗 2／5 條、最佳順序 0 條」，改了要重新確認。
 - `AnnealingOrderStrategyTests` 的陷阱地形與高溫隨機漫步測試 — 看起來很刻意 — 是為了抓「不接受變差」與「回傳最後而非最佳」這兩種錯（變異檢查確認過，平順地形抓不到）。
+- `s20` 的數字（A 管 z = 1050、B 管 x = 250、z = 1350）— 看起來隨意 — B 剛好穿過 A 手閥的淨空區，又剛好不受 A 的管與閥本體影響
+  （格子方塊到 A 中心線 250 ≥ 200、到閥本體頂 150 = 邊距），兩個方向的手算期望值都依賴它。
 - `samples/scenes/` 的數字（例如 `s08b` 的 Y 方向只有 4 格寬、`s11` 的縫隙剛好 400、`s13` 的塔槽軸心在 y=2050）— 看起來很隨意 — 都是為了讓測試的手算期望值成立，改了會讓多個測試失敗。
 - `SampleFilesTests` — 每個場景檔必須「零警告」— 新場景的 `floorZ` 要在 bounds 的 Z 區間內、形狀不可超出 bounds。
 - `DeterminismTests`、`RouteAndCheckTests`、`SeedAndAlternativesTests` 依檔名前綴排除 `s09`／`s15`、`s14` 改用 200 mm 格子 — 是為了控制測試時間 — 新增很重的場景時照同樣方式處理。

@@ -84,6 +84,16 @@ public class SampleResultsTests
     }
 
     [Fact]
+    public void Golden_Plan_S20_ComponentsAvoidOtherPipes()
+    {
+        var planner = new RoutePlanner(LoadScene("s20_component_vs_other_pipe"), Example, Config);
+        var best = planner.AttachRuleReport(planner.Plan(new ExhaustiveOrderStrategy()));
+        Assert.Equal(new[] { 1, 0 }, best.Order);
+        Assert.Empty(best.RuleReport!.Violations);
+        GoldenFiles.Match("s20_component_vs_other_pipe.plan.json", PlanJson.Serialize(best));
+    }
+
+    [Fact]
     public void Golden_RuleReport_S15_ManualPipes()
     {
         var report = RuleChecker.Check(LoadScene("s15_manual_pipes"), Example);

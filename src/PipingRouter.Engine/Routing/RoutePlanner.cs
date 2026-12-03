@@ -63,7 +63,7 @@ public sealed class RoutePlanner
 
         var lines = _scene.Lines;
         var results = new RouteResult[lines.Count];
-        var routed = new List<(RouteResult Result, double Radius)>();
+        var routed = new List<(LineRequest Line, RouteResult Result)>();
         int failed = 0;
         long routeCost = 0;
 
@@ -74,7 +74,7 @@ public sealed class RoutePlanner
             results[idx] = result;
             if (result.Success)
             {
-                routed.Add((result, line.CollisionRadiusMm));
+                routed.Add((line, result));
                 routeCost += result.Metrics!.Cost.Total;
             }
             else
@@ -101,7 +101,12 @@ public sealed class RoutePlanner
         return evaluation with { RuleReport = RuleChecker.Check(_scene, _rules, pipes) };
     }
 
-    private RouteResult RouteOne(LineRequest line, List<(RouteResult Result, double Radius)> routed)
+    /// <summary>
+    /// 佈一條管線：基底格子 Clone 後蓋上前面成功的管線（膠囊，邊距 = 兩管半徑和 + 管間淨距）
+    /// 與它們的元件（本體：邊距 = 這條管半徑 + 管間淨距；手輪淨空區：邊距 = 這條管半徑），
+    /// 並把它們放進放置判斷（<see cref="ComponentSite.WithPipes"/>），讓這條管線的元件也避開前面的管線。
+    /// </summary>
+    private RouteResult RouteOne(LineRequest line, List<(LineRequest Line, RouteResult Result)> routed)
     {
         double radius = line.CollisionRadiusMm;
         if (!_baseGrids.TryGetValue(radius, out var built))
@@ -115,13 +120,27 @@ public sealed class RoutePlanner
         }
 
         var grid = built.Grid.Clone();
-        foreach (var (prev, prevRadius) in routed)
+        var pipes = new List<PipeDef>(routed.Count);
+        double ppClr = _rules.Clearance.PipeToPipeMinMm;
+        foreach (var (prevLine, prev) in routed)
         {
-            double margin = prevRadius + radius + _rules.Clearance.PipeToPipeMinMm;
+            double margin = prevLine.CollisionRadiusMm + radius + ppClr;
             for (int i = 0; i + 1 < prev.Polyline.Count; i++)
                 grid.StampCapsule(new Segment(prev.Polyline[i], prev.Polyline[i + 1]), margin);
+
+            var pipe = RouteResultExtensions.ToPipe(prevLine, prev);
+            pipes.Add(pipe);
+            foreach (var shapes in ComponentGeometry.ShapesOf(pipe, _rules))
+            {
+                if (shapes.Body is { } body) grid.StampBox(body, radius + ppClr);
+                if (shapes.WheelBox is { } wb) grid.StampBox(wb, radius);
+                if (shapes.WheelCylinder is { } wc) grid.StampCylinder(wc, radius);
+            }
         }
-        return _router.Route(grid, line, _config, _constraints);
+        var constraints = pipes.Count > 0 && _constraints.Site is { } site
+            ? _constraints with { Site = site.WithPipes(pipes) }
+            : _constraints;
+        return _router.Route(grid, line, _config, constraints);
     }
 
     private void ValidateOrder(IReadOnlyList<int> order)
