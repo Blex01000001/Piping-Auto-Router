@@ -10,14 +10,13 @@
 2. 【使用者】把雲端環境的安裝步驟存成 setup script：`apt-get update && apt-get install -y dotnet-sdk-8.0`（容器回收後要重裝）。這是環境設定，要在 claude.ai 的環境設定裡改，或由使用者同意 Claude 用環境工具提出變更。
 3. 【先討論】失敗診斷加第五項「維修區改成只提醒」：在 `LineRouter.Route` 的診斷區塊仿照 Clearance，用 `rules with { ServiceZonePolicy = Penalize }` 重建格子重跑；只在場景有維修／操作區時列出。會改變診斷輸出（`failure.diagnosis.relaxations` 多一項），所以先問；要同步改 `CLAUDE.md` 的診斷說明與 `AStarDiagnosisTests` 的 `Ids(...)` 期望值。
 4. 【先討論】規則檢查器加「同一條管線非相鄰線段」的干涉／淨距（目前 `RuleChecker.PipePairs` 只比不同管線，自交只靠 `RouteResult.Warnings` 的 SelfOverlap）：會讓既有測試裡刻意折返或階梯狀的人工管線（例如 `BendRuleTests.FoldBack180Degrees_CountsAsBend`、`Staircase_ReportsEachShortRun`）多出違規，也會改變 `s15` 的 golden；要先決定相鄰幾段以內不比、是否只報干涉不報淨距。
-5. 【直接做】補 `README.md`：一段專案定位（研究與初稿輔助，只用假資料）、建置與測試指令、資料夾說明（可直接引用 CLAUDE.md 的檔案地圖），不要重複 CLAUDE.md 的細節。
-6. 【先討論】45 度彎頭：`DirectionSet` 新增方向集合、`BendClass` 區分 45／90 度、`RoutingConfigJson` 目前把 `"axis6+diag45"` 回報為 `NotSupported`。注意保守式體素化的保證（「相鄰自由格中心連線一定通過精確檢查」）只對軸向一步成立，斜向一步的連線會經過其他格子，需要重新證明或另外檢查。
-7. 【先討論】Dashboard 的「佈線」用 `RoutePlanner`，失敗診斷沒有需要重新體素化的「障礙物淨距」放寬（例如 s12b 直接佈線看不到「放寬淨距後有解」，開結果檔才看得到）。選項：只有一條管線時改用 `LineRouter.RouteAndCheck`，或讓 `RoutePlanner` 在第一條管線失敗時補做淨距放寬。
-8. 【先討論】Dashboard 佈線無法取消：Engine 沒有 `CancellationToken`（加的話要動 `IRouter`／`RoutePlanner` 介面）；s09 這類重場景會跑較久，期間按鈕停用。
-9. 【先討論】Dashboard 的自動化測試：另開 `tests/PipingRouter.Dashboard.Tests`（bUnit 是新套件）測 `ViewBuilder`／`DashboardService`，或把 Playwright 截圖檢查寫成可重跑的腳本。
-10. 【先討論】逐項指定放置偏好：偏好目前以元件類型為鍵，序列裡同一種元件出現兩次（例如頭尾各一個手閥）只能同一個偏好；逐項指定要改場景的 `componentSequence` 格式。
-11. 【先討論】更多順序策略：遺傳演算法、MCTS，或「失敗的管線優先」之類的啟發式起點；可用 s18（與窮舉比）、s19（與退火比）評估。PlanJson 目前不記錄策略與評估次數，要記錄需改格式。
-12. 【先討論】元件對元件的檢查：不同管線的元件本體互相重疊、本體侵入另一個閥的手輪淨空區，規則檢查器與佈線都沒有檢查；要先新增規則（id、嚴重度）。
+5. 【先討論】45 度彎頭：`DirectionSet` 新增方向集合、`BendClass` 區分 45／90 度、`RoutingConfigJson` 目前把 `"axis6+diag45"` 回報為 `NotSupported`。注意保守式體素化的保證（「相鄰自由格中心連線一定通過精確檢查」）只對軸向一步成立，斜向一步的連線會經過其他格子，需要重新證明或另外檢查。
+6. 【先討論】Dashboard 的「佈線」用 `RoutePlanner`，失敗診斷沒有需要重新體素化的「障礙物淨距」放寬（例如 s12b 直接佈線看不到「放寬淨距後有解」，開結果檔才看得到）。選項：只有一條管線時改用 `LineRouter.RouteAndCheck`，或讓 `RoutePlanner` 在第一條管線失敗時補做淨距放寬。
+7. 【先討論】Dashboard 佈線無法取消：Engine 沒有 `CancellationToken`（加的話要動 `IRouter`／`RoutePlanner` 介面）；s09 這類重場景會跑較久，期間按鈕停用。
+8. 【先討論】Dashboard 的自動化測試：另開 `tests/PipingRouter.Dashboard.Tests`（bUnit 是新套件）測 `ViewBuilder`／`DashboardService`，或把 Playwright 截圖檢查寫成可重跑的腳本。
+9. 【先討論】逐項指定放置偏好：偏好目前以元件類型為鍵，序列裡同一種元件出現兩次（例如頭尾各一個手閥）只能同一個偏好；逐項指定要改場景的 `componentSequence` 格式。
+10. 【先討論】更多順序策略：遺傳演算法、MCTS，或「失敗的管線優先」之類的啟發式起點；可用 s18（與窮舉比）、s19（與退火比）評估。PlanJson 目前不記錄策略與評估次數，要記錄需改格式。
+11. 【先討論】元件對元件的檢查：不同管線的元件本體互相重疊、本體侵入另一個閥的手輪淨空區，規則檢查器與佈線都沒有檢查；要先新增規則（id、嚴重度）。
 
 ## 已知問題／限制
 

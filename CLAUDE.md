@@ -29,6 +29,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 
 | 檔案／資料夾 | 用途 |
 |---|---|
+| `README.md` | 給人看的專案簡介：定位、功能、建置／測試／啟動 Dashboard、資料夾；細節不重複本檔（功能或啟動方式改變時同步更新） |
 | `docs/TODO.md` | 目前狀態（待辦／已知問題／想法）；每次 commit 時同步更新 |
 | `config/rules.example.json` | 規則數值（範例）：淨距、最小直管、維修區策略、嚴重度、元件型錄 |
 | `config/routing.example.json` | 體素大小、成本權重、搜尋上限與種子、失敗懲罰與模擬退火參數、元件放置偏好、是否診斷 |
