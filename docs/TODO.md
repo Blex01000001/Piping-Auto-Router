@@ -8,11 +8,10 @@
 
 1. 【使用者】在本機 Windows + Visual Studio 開啟 `PipingAutoRouter.sln` 建置並測試；目前在 VS 建置失敗、原因未明，請回報 `dotnet --list-sdks` 與「錯誤清單」內容（懷疑 `global.json` 指定 .NET 8 SDK、本機只有 9／10）。建置成功後把 `PipingRouter.Dashboard` 設為啟動專案按 ▶。另外要看 golden 比對（`GoldenFiles.cs` 已把 `\r\n` 轉成 `\n`）與 `RepoPaths` 找 repo 根目錄。
 2. 【使用者】把雲端環境的安裝步驟存成 setup script：`apt-get update && apt-get install -y dotnet-sdk-8.0`（容器回收後要重裝）。這是環境設定，要在 claude.ai 的環境設定裡改，或由使用者同意 Claude 用環境工具提出變更。
-3. 【先討論】失敗診斷加第五項「維修區改成只提醒」：在 `LineRouter.Route` 的診斷區塊仿照 Clearance，用 `rules with { ServiceZonePolicy = Penalize }` 重建格子重跑；只在場景有維修／操作區時列出。會改變診斷輸出（`failure.diagnosis.relaxations` 多一項），所以先問；要同步改 `CLAUDE.md` 的診斷說明與 `AStarDiagnosisTests` 的 `Ids(...)` 期望值。
-4. 【先討論】規則檢查器加「同一條管線非相鄰線段」的干涉／淨距（目前 `RuleChecker.PipePairs` 只比不同管線，自交只靠 `RouteResult.Warnings` 的 SelfOverlap）：會讓既有測試裡刻意折返或階梯狀的人工管線（例如 `BendRuleTests.FoldBack180Degrees_CountsAsBend`、`Staircase_ReportsEachShortRun`）多出違規，也會改變 `s15` 的 golden；要先決定相鄰幾段以內不比、是否只報干涉不報淨距。
-5. 【先討論】45 度彎頭：`DirectionSet` 新增方向集合、`BendClass` 區分 45／90 度、`RoutingConfigJson` 目前把 `"axis6+diag45"` 回報為 `NotSupported`。注意保守式體素化的保證（「相鄰自由格中心連線一定通過精確檢查」）只對軸向一步成立，斜向一步的連線會經過其他格子，需要重新證明或另外檢查。
-6. 【先討論】Dashboard 的自動化測試：另開 `tests/PipingRouter.Dashboard.Tests`（bUnit 是新套件）測 `ViewBuilder`／`DashboardService`，或把 Playwright 截圖檢查寫成可重跑的腳本。
-7. 【先討論】更多順序策略：遺傳演算法、MCTS，或「失敗的管線優先」之類的啟發式起點；可用 s18（與窮舉比）、s19（與退火比）評估。PlanJson 目前不記錄策略與評估次數，要記錄需改格式。
+3. 【先討論】規則檢查器加「同一條管線非相鄰線段」的干涉／淨距（目前 `RuleChecker.PipePairs` 只比不同管線，自交只靠 `RouteResult.Warnings` 的 SelfOverlap）：會讓既有測試裡刻意折返或階梯狀的人工管線（例如 `BendRuleTests.FoldBack180Degrees_CountsAsBend`、`Staircase_ReportsEachShortRun`）多出違規，也會改變 `s15` 的 golden；要先決定相鄰幾段以內不比、是否只報干涉不報淨距。
+4. 【先討論】45 度彎頭：`DirectionSet` 新增方向集合、`BendClass` 區分 45／90 度、`RoutingConfigJson` 目前把 `"axis6+diag45"` 回報為 `NotSupported`。注意保守式體素化的保證（「相鄰自由格中心連線一定通過精確檢查」）只對軸向一步成立，斜向一步的連線會經過其他格子，需要重新證明或另外檢查。
+5. 【先討論】Dashboard 的自動化測試：另開 `tests/PipingRouter.Dashboard.Tests`（bUnit 是新套件）測 `ViewBuilder`／`DashboardService`，或把 Playwright 截圖檢查寫成可重跑的腳本。
+6. 【先討論】更多順序策略：遺傳演算法、MCTS，或「失敗的管線優先」之類的啟發式起點；可用 s18（與窮舉比）、s19（與退火比）評估。PlanJson 目前不記錄策略與評估次數，要記錄需改格式。
 
 ## 已知問題／限制
 
@@ -20,7 +19,7 @@
 - 保守式體素化會多擋：縫隙比精確幾何需要的寬度窄約 1 格以內時可能被判為無解（`s12b`：縫隙 399 mm 精確上可通過）；失敗診斷會顯示「放寬障礙物淨距後有解」。
 - 折線端點是格子中心，不是接口原座標；兩者最多差半格的 √3 倍（格子 100 mm 時約 87 mm），只記在 `RouteResult.Snap`。規則檢查也用格心折線。
 - 最小直管格數向上取整：格子不整除最小直管時會比需要的多繞（例如格子 130、最小直管 300 → 390）。
-- 失敗診斷不涵蓋「維修區禁止」造成的無解（見待辦）；多條管線時每條失敗的管線最多多跑 3 次搜尋（Dashboard 搜尋順序時關掉診斷，只在選定順序後做）。
+- 多條管線時每條失敗的管線最多多跑 4 次搜尋做診斷（Dashboard 搜尋順序時關掉診斷，只在選定順序後做）。
 - 搜尋效能：啟發函數已用 BFS 距離場 + 彎頭下界（s03 約 32 萬狀態、s14 約 1.3 萬），格子層面不連通的無解直接判定（s09／s12 展開 0）；但格子連通、因方向或最小直管而無解時仍要展開整個可達區；seed ≠ 0 會多展開整個最佳平台；狀態數 = 格子 × 6 × N，最小直管大、格子小時會很慢或回報 `GridTooLarge`；BFS 距離場與不連通判定只在格子數 ≤ 1600 萬時使用。
 - 不連通時的 `closestCell` 來自格子洪水填充（忽略方向與最小直管），可能比 A* 實際走得到的位置更接近終點。
 - 規則檢查的近似與限制：穿透時的 `measured` 只是「中心線距離 − 半徑」的估計；`Collision` 的位置落在距離為 0 區段的邊緣而非最深處；`HandwheelClearance` 的量測值是侵入物件數；垂直或傾斜管上的閥只回報 `UnsupportedComponent`；手輪偏移是世界座標（只支援朝上）。

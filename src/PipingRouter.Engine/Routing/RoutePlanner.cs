@@ -26,7 +26,7 @@ public sealed class RoutePlanner
     private readonly RouteConstraints _constraints;
     private readonly long _penaltyUnits;
     private readonly Dictionary<double, VoxelizeResult> _baseGrids = new();
-    private readonly Dictionary<double, VoxelizeResult> _relaxedGrids = new();   // 障礙物淨距 = 0（只給失敗診斷用）
+    private readonly Dictionary<(double Radius, int Kind), VoxelizeResult> _relaxedGrids = new();   // 失敗診斷用的放寬格子（0 淨距、1 維修區、2 兩者）
     private readonly Dictionary<string, PlanEvaluation> _memo = new(StringComparer.Ordinal);
 
     private readonly CancellationToken _cancellation;
@@ -138,15 +138,24 @@ public sealed class RoutePlanner
         // 失敗診斷：與 LineRouter 相同的「另一份格子」放寬，另外加上「忽略前面已佈的管線」（前面有成功的管線時）
         if (LineRouter.NeedsRegridDiagnosis(result, _config))
         {
-            var relaxedRules = LineRouter.ClearanceRelaxed(_rules);
-            if (!_relaxedGrids.TryGetValue(radius, out var relaxed))
-                _relaxedGrids[radius] = relaxed = Voxelizer.Build(_scene, relaxedRules, _config.VoxelSizeMm, radius, _options);
-            var relaxedConstraints = RouteConstraints.From(relaxedRules, _scene);
+            // kind：0 = 障礙物淨距 0、1 = 維修區改懲罰、2 = 兩者
+            (VoxelGrid Grid, RouteConstraints Constraints)? Relaxed(int kind, bool stamp)
+            {
+                var r = kind == 0 ? LineRouter.ClearanceRelaxed(_rules)
+                      : kind == 1 ? LineRouter.ZonesRelaxed(_rules)
+                      : LineRouter.ZonesRelaxed(LineRouter.ClearanceRelaxed(_rules));
+                if (!_relaxedGrids.TryGetValue((radius, kind), out var b))
+                    _relaxedGrids[(radius, kind)] = b = Voxelizer.Build(_scene, r, _config.VoxelSizeMm, radius, _options);
+                if (b.Grid == null) return null;
+                var c = RouteConstraints.From(r, _scene);
+                return stamp ? (Stamped(b.Grid, radius, routed, out _), WithPipes(c, pipes)) : (b.Grid, c);
+            }
+            bool zones = LineRouter.HasForbiddenZones(_scene, _rules);
             result = LineRouter.AddRegridDiagnosis(result, line, _rules, _config, _router,
-                clearance: relaxed.Grid == null ? null
-                    : (Stamped(relaxed.Grid, radius, routed, out _), WithPipes(relaxedConstraints, pipes)),
+                clearance: Relaxed(0, stamp: true),
+                serviceZones: zones ? Relaxed(1, stamp: true) : null,
                 otherLines: routed.Count == 0 ? null : (built.Grid, _constraints),
-                allRelaxed: relaxed.Grid == null ? null : (relaxed.Grid, relaxedConstraints));
+                allRelaxed: Relaxed(zones ? 2 : 0, stamp: false));
         }
         return result;
     }

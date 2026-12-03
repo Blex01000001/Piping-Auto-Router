@@ -1,4 +1,7 @@
+using PipingRouter.Engine.Geometry;
 using PipingRouter.Engine.Io;
+using PipingRouter.Engine.Rules;
+using PipingRouter.Engine.Scene;
 using PipingRouter.Engine.Routing;
 using Xunit;
 using static PipingRouter.Tests.Rules.RuleTestKit;
@@ -50,5 +53,54 @@ public class PlannerDiagnosisTests
     {
         var e = new RoutePlanner(LoadScene("s16_route_order"), Example, Config with { DiagnoseOnFailure = false }).Evaluate(new[] { 0, 1 });
         Assert.Null(e.Results[1].Failure!.Diagnosis);
+    }
+
+    // ------------------------------------------------------------ 維修／操作區改成只提醒（ServiceZones）
+
+    /// <summary>
+    /// 2000 × 500 × 500 的場景，x ∈ [900, 1100] 整片是維修區（禁止）→ 管線（y = z = 250，沿 +X）完全過不去。
+    /// 改成懲罰後可以直線穿過：長 1900 mm、0 彎頭。
+    /// </summary>
+    private static SceneModel ZoneWall(ZonePolicy policy, out RuleConfig rules)
+    {
+        rules = Example with { ServiceZonePolicy = new ServiceZonePolicyConfig(policy, policy) };
+        var line = new LineRequest("L", 100, 0,
+            new PortSpec(V(50, 250, 250), AxisDirection.PosX), new PortSpec(V(1950, 250, 250), AxisDirection.NegX), Array.Empty<string>());
+        return Scene(zones: new[] { Zone("MZ", ServiceZoneKind.Maintenance, 900, 0, 0, 1100, 500, 500) }) with
+        {
+            Bounds = new Aabb(V(0, 0, 0), V(2000, 500, 500)),
+            Lines = new[] { line },
+        };
+    }
+
+    [Fact]
+    public void ForbiddenZoneWall_DiagnosisPointsAtTheZone()
+    {
+        var s = ZoneWall(ZonePolicy.Forbid, out var rules);
+        var r = LineRouter.Route(s, s.Lines[0], rules, Config);
+        Assert.Equal("NoPathExists", r.Failure!.Code);
+        var d = r.Failure.Diagnosis!;
+        Assert.Equal(new[] { "MinStraight", "ArrivalDirection", "Clearance", "ServiceZones", "AllRelaxed" }, d.Relaxations.Select(o => o.Id));
+        var zone = d.Relaxations.Single(o => o.Id == "ServiceZones");
+        Assert.True(zone.Succeeds);
+        Assert.Equal((0, 1900.0), (zone.BendCount!.Value, zone.LengthMm!.Value));
+        Assert.False(d.Relaxations.Single(o => o.Id == "Clearance").Succeeds);
+        Assert.True(d.Relaxations.Single(o => o.Id == "AllRelaxed").Succeeds);     // 全部放寬也包含維修區，不會誤判成「幾何上被阻隔」
+        Assert.Equal("放寬以下任一項即可找到路徑：維修／操作區（改成只提醒）。", d.Summary);
+
+        // RoutePlanner（單條）結果與 LineRouter 逐位元相同
+        Assert.Equal(RouteResultJson.Serialize(r), RouteResultJson.Serialize(new RoutePlanner(s, rules, Config).Evaluate(new[] { 0 }).Results[0]));
+    }
+
+    [Fact]
+    public void ZonesThatAreOnlyPenalized_AreNotListed()
+    {
+        // 策略本來就是懲罰：管線直接穿過成功，沒有診斷；把起點堵住讓它失敗，診斷也不會列 ServiceZones
+        var s = ZoneWall(ZonePolicy.Penalize, out var rules);
+        Assert.True(LineRouter.Route(s, s.Lines[0], rules, Config).Success);
+        var blocked = s with { Obstacles = new[] { Box("WALL", 1400, 0, 0, 1500, 500, 500) } };
+        var r = LineRouter.Route(blocked, blocked.Lines[0], rules, Config);
+        Assert.Equal("NoPathExists", r.Failure!.Code);
+        Assert.DoesNotContain("ServiceZones", r.Failure.Diagnosis!.Relaxations.Select(o => o.Id));
     }
 }

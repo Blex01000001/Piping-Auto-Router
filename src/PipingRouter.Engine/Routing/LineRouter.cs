@@ -32,12 +32,16 @@ public static class LineRouter
 
         if (NeedsRegridDiagnosis(result, config))
         {
-            var relaxedRules = ClearanceRelaxed(rules);
-            var relaxedGrid = Voxelizer.Build(scene, relaxedRules, config.VoxelSizeMm, line.CollisionRadiusMm, options).Grid;
+            (VoxelGrid, RouteConstraints)? Relaxed(RuleConfig r) =>
+                Voxelizer.Build(scene, r, config.VoxelSizeMm, line.CollisionRadiusMm, options).Grid is { } g
+                    ? (g, RouteConstraints.From(r, scene)) : null;
+            var clearance = Relaxed(ClearanceRelaxed(rules));
+            bool zones = HasForbiddenZones(scene, rules);
             result = AddRegridDiagnosis(result, line, rules, config, router,
-                clearance: relaxedGrid == null ? null : (relaxedGrid, RouteConstraints.From(relaxedRules, scene)),
+                clearance: clearance,
+                serviceZones: zones ? Relaxed(ZonesRelaxed(rules)) : null,
                 otherLines: null,
-                allRelaxed: relaxedGrid == null ? null : (relaxedGrid, RouteConstraints.From(relaxedRules, scene)));
+                allRelaxed: zones ? Relaxed(ZonesRelaxed(ClearanceRelaxed(rules))) : clearance);
         }
         return result;
     }
@@ -50,16 +54,27 @@ public static class LineRouter
     internal static RuleConfig ClearanceRelaxed(RuleConfig rules) =>
         rules with { Clearance = rules.Clearance with { PipeToObstacleMinMm = 0 } };
 
+    /// <summary>維修／操作區都改成「懲罰」（可穿越、加成本；元件本體也不再受禁止區域限制）。</summary>
+    internal static RuleConfig ZonesRelaxed(RuleConfig rules) =>
+        rules with { ServiceZonePolicy = new ServiceZonePolicyConfig(ZonePolicy.Penalize, ZonePolicy.Penalize) };
+
+    /// <summary>場景裡有策略為「禁止」的維修／操作區（沒有就不列 ServiceZones 這項放寬，AllRelaxed 也不用另建格子）。</summary>
+    internal static bool HasForbiddenZones(SceneModel scene, RuleConfig rules) =>
+        scene.ServiceZones.Any(z => (z.Kind == ServiceZoneKind.Maintenance
+            ? rules.ServiceZonePolicy.Maintenance : rules.ServiceZonePolicy.Operation) == ZonePolicy.Forbid);
+
     /// <summary>
     /// 補上需要另一份格子的診斷（LineRouter 與 RoutePlanner 共用，順序固定）：
     ///  • Clearance（障礙物淨距 = 0；多條管線時格子仍蓋著前面的管線與元件）— 規則本來就是 0 時不列；
+    ///  • ServiceZones（禁止的維修／操作區改成「懲罰」；多條管線時同樣蓋著前面的管線）— 沒有禁止的區域時不列；
     ///  • OtherLines（已佈的其他管線：只有 RoutePlanner 在前面有成功的管線時才有，原規則、不蓋前面的管線）；
-    ///  • AllRelaxed（障礙物淨距 = 0、不蓋其他管線，並放寬最小直管、抵達方向與所有元件條件）。
+    ///  • AllRelaxed（障礙物淨距 = 0、維修區改懲罰、不蓋其他管線，並放寬最小直管、抵達方向與所有元件條件）。
     /// 格子為 null（建不出來）的項目略過。重跑時不再診斷。
     /// </summary>
     internal static RouteResult AddRegridDiagnosis(RouteResult result, LineRequest line, RuleConfig rules, RoutingConfig config,
         IRouter router,
         (VoxelGrid Grid, RouteConstraints Constraints)? clearance,
+        (VoxelGrid Grid, RouteConstraints Constraints)? serviceZones,
         (VoxelGrid Grid, RouteConstraints Constraints)? otherLines,
         (VoxelGrid Grid, RouteConstraints Constraints)? allRelaxed)
     {
@@ -68,6 +83,8 @@ public static class LineRouter
         var quiet = config with { DiagnoseOnFailure = false };
         if (clearance is { } c && rules.Clearance.PipeToObstacleMinMm > 0)
             outcomes.Add(AStarRouter.Outcome("Clearance", "障礙物淨距", router.Route(c.Grid, line, quiet, c.Constraints)));
+        if (serviceZones is { } z)
+            outcomes.Add(AStarRouter.Outcome("ServiceZones", "維修／操作區（改成只提醒）", router.Route(z.Grid, line, quiet, z.Constraints)));
         if (otherLines is { } o)
             outcomes.Add(AStarRouter.Outcome("OtherLines", "已佈的其他管線", router.Route(o.Grid, line, quiet, o.Constraints)));
         if (allRelaxed is { } a)

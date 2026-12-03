@@ -96,9 +96,9 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 失敗診斷（RoutingConfig.DiagnoseOnFailure）：NoPathExists／StartBlocked／GoalBlocked 時，把條件各自單獨放寬、重跑一次搜尋，
   結果放在 RouteFailure.Diagnosis：MinStraight（最小直管 = 0）、ArrivalDirection（不要求抵達方向，AStarRouter 內以同一個格子重跑）、
   ComponentStraightRun／Handwheel／ComponentBody（只在有元件序列時，同一個格子重跑）、
-  Clearance（障礙物淨距 = 0，需重新體素化）、OtherLines（只在 RoutePlanner 且前面有成功的管線時：忽略前面已佈的管線，
-  有解代表被前面的管線擋住、換順序可能有解）、AllRelaxed（全部放寬，也不蓋其他管線，用來區分「需要多項一起調整」與
-  「幾何上被阻隔」）。需要另一份格子的三項由 `LineRouter.AddRegridDiagnosis` 產生，LineRouter 與 RoutePlanner 共用，
+  Clearance（障礙物淨距 = 0，需重新體素化）、ServiceZones（禁止的維修／操作區改成懲罰，需重新體素化；場景沒有禁止的區域時不列）、OtherLines（只在 RoutePlanner 且前面有成功的管線時：忽略前面已佈的管線，
+  有解代表被前面的管線擋住、換順序可能有解）、AllRelaxed（全部放寬，含維修區改懲罰、也不蓋其他管線，用來區分「需要多項一起調整」與
+  「幾何上被阻隔」）。需要另一份格子的四項由 `LineRouter.AddRegridDiagnosis` 產生，LineRouter 與 RoutePlanner 共用，
   所以單條管線時兩者結果逐位元相同（`PlannerDiagnosisTests`）；RoutePlanner 的 Clearance 格子仍蓋著前面的管線與元件。本來就已放寬的條件不列出。Summary 只在證據充分時下結論：AllRelaxed 以 NoPathExists 失敗才說「幾何上被阻隔」，
   達到搜尋上限者標示「無法判定」。SearchLimitExceeded 不做診斷。
   注意：保守式體素化可能比精確幾何多擋（例如縫隙差 1 mm），這種假性無解會由 Clearance 放寬後有解顯示出來（s12b）。
