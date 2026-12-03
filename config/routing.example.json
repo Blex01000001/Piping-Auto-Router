@@ -4,7 +4,8 @@
   "weights": {
     "length": 1,
     "bend": 50,
-    "zonePenaltyPerCell": 20
+    "zonePenaltyPerCell": 20,
+    "componentPlacementPerMm": 0.01
   },
   "directions": "axis6",
   "search": {

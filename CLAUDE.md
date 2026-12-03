@@ -32,11 +32,11 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 | `README.md` | 給人看的專案簡介：定位、功能、建置／測試／啟動 Dashboard、資料夾；細節不重複本檔（功能或啟動方式改變時同步更新） |
 | `docs/TODO.md` | 目前狀態（待辦／已知問題／想法）；每次 commit 時同步更新 |
 | `config/rules.example.json` | 規則數值（範例）：淨距、最小直管、維修區策略、嚴重度、元件型錄 |
-| `config/routing.example.json` | 體素大小、成本權重、搜尋上限與種子、失敗懲罰與模擬退火參數、元件放置偏好、是否診斷 |
+| `config/routing.example.json` | 體素大小、成本權重（含逐項偏好的預設權重 `componentPlacementPerMm`）、搜尋上限與種子、失敗懲罰與模擬退火參數、元件放置偏好、是否診斷 |
 | `samples/scenes/sNN_*.json` | 假場景；檔名前綴 sNN 被測試用來挑選／排除場景 |
 | `samples/results/*.json` | 範例輸出（給 Dashboard 開發直接讀取，同時是 golden 檔）：`*.route.json` 單條佈線結果、`*.plan.json`／`*.plan-failing.json` 多條管線整體結果、`*.rules.json` 人工管線的規則報告 |
 | `src/PipingRouter.Engine/Geometry/` | 向量、方塊、軸向圓柱、線段、膠囊體；`SegmentAabb`／`SegmentCylinder`／`SegmentSegment` 距離與相交；`ShapeDistance`（體素化用）、`ShapeOverlap`（手輪淨空用） |
-| `src/PipingRouter.Engine/Scene/SceneModel.cs` | 場景模型：障礙物、維修區、管線需求（`LineRequest`）、人工管線（`PipeDef`） |
+| `src/PipingRouter.Engine/Scene/SceneModel.cs` | 場景模型：障礙物、維修區、管線需求（`LineRequest`，含逐項放置偏好 `SequencePreferences`）、人工管線（`PipeDef`） |
 | `src/PipingRouter.Engine/Rules/RuleChecker.cs` | 精確規則檢查（干涉、淨距、維修區、彎頭間直管、元件直管段、手輪）；`RuleIds.cs` 規則 id；`RuleConfig.cs` 規則設定模型；`PolylineInfo.cs` 折線沿程參數化；`HandwheelGeometry.cs` 手輪中心／高度／淨空區、`ComponentGeometry.cs` 元件本體方塊（檢查器、佈線器、Dashboard 共用） |
 | `src/PipingRouter.Engine/Routing/Voxelizer.cs`、`VoxelGrid.cs` | 保守式體素化、格子（旗標、吸附、Clone、StampCapsule） |
 | `src/PipingRouter.Engine/Routing/AStarRouter.cs` | 單條管線軸向 A*（成本、啟發函數 `DistanceField`／`MinRemainingBends`、最小直管、接口方向、種子與最佳平台、同格子的失敗診斷） |
@@ -137,7 +137,10 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
   手輪淨空區不可被它們或它們的元件本體侵入、本體與它們及它們的元件本體保持管間淨距、本體不侵入它們的手輪淨空區（單條佈線不看其他管線）。
   放置偏好（RoutingConfig.ComponentPreferences，以類型為鍵）：nearStart = 元件放下前每走一步加 round(權重 × 格長 × 1000)，
   nearEnd = 放下後每走一步加；非負成本，啟發函數不含它，仍可採納。成本記在 `RouteCost.Placement`（JSON `metrics.cost.placement`）。
-  範例值 0.01／mm 遠小於長度權重，只在等長路徑之間挑位置；沒有偏好的元件由種子在等成本位置之間挑。序列裡有型錄沒有的類型或缺少型錄／場景資訊 → InvalidInput。
+  範例值 0.01／mm 遠小於長度權重，只在等長路徑之間挑位置；沒有偏好的元件由種子在等成本位置之間挑。
+  逐項偏好：場景 `componentSequence` 的每一項可寫成 `{"type", "prefer": "nearStart"|"nearEnd"|"none"}`（`LineRequest.SequencePreferences`），
+  解析一律經 `PlacementPreferences.Resolve`：方向 = 場景逐項指定，否則類型預設；權重 = 類型設定的 weightPerMm，否則 `weights.componentPlacementPerMm`
+  （設定檔沒寫為 0）；none 蓋掉類型預設。沒有逐項偏好的序列照舊輸出成字串陣列（舊場景檔不變）。序列裡有型錄沒有的類型或缺少型錄／場景資訊 → InvalidInput。
   狀態 = (格子, 方向, 距上一事件格數, 進度 = 已放數 × 3 + 事件種類)；沒有元件時編碼與以前完全相同。
   結果放在 `RouteResult.Components`（id = 管線 id + `-C` + 序號），`ToPipe`／規則報告會一併檢查。
   失敗診斷在有元件時多三項：ComponentStraightRun（直管段倍數當 0，只留本體長度）、Handwheel（不檢查手輪）、ComponentBody（不檢查本體）；
@@ -204,6 +207,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - 搜尋狀態一律經 `StateLayout` 編碼、方向一律經 `DirectionSet` — 元件序列與 45 度只需擴充這兩處 — 不要在 `AStarRouter` 寫死方向數或狀態公式。
 - 元件放置是「放下並沿原方向前進一步」的轉移，元件→彎頭用 max(h+下游, 最小直管) — 使用者決定（保守）：精確計算要多一個「距上一個彎頭」的計數，狀態數再乘十幾倍 —
   不要改成精確版本而不先討論；也不要讓元件放在彎頭頂點或端點。
+- 逐項放置偏好只在場景指定方向，權重留在佈線設定 — 使用者決定：成本權重集中在佈線設定，場景只描述配置意圖 — 不要在場景加 weightPerMm。
 - 元件本體一律經 `ComponentGeometry`，淨距沿用管線的兩個淨距（不另設欄位）— 使用者決定 — 不要在別處重寫本體方塊的公式。
 - 手輪位置／淨空區一律經 `HandwheelGeometry` — 佈線器判斷可放與檢查器判斷合規必須一致 — 不要在別處重寫公式。
 - 測試的參考解（`ReferenceOptimum`）照規格獨立實作 — 才能抓到 A* 的錯 — 不要讓它呼叫 `AStarRouter` 的程式碼。
@@ -240,6 +244,7 @@ ArchitectureTests 會檢查這些約束（含「Dashboard 只參考 Engine、沒
 - `AnnealingOrderStrategyTests` 的陷阱地形與高溫隨機漫步測試 — 看起來很刻意 — 是為了抓「不接受變差」與「回傳最後而非最佳」這兩種錯（變異檢查確認過，平順地形抓不到）。
 - `s20` 的數字（A 管 z = 1050、B 管 x = 250、z = 1350）— 看起來隨意 — B 剛好穿過 A 手閥的淨空區，又剛好不受 A 的管與閥本體影響
   （格子方塊到 A 中心線 250 ≥ 200、到閥本體頂 150 = 邊距），兩個方向的手算期望值都依賴它。
+- `s17` 最後一個手閥是 `{ "type": "handValve", "prefer": "nearEnd" }` — 看起來和其他項格式不一致 — 是逐項偏好的示範，測試依賴它在 4300 mm。
 - `samples/scenes/` 的數字（例如 `s08b` 的 Y 方向只有 4 格寬、`s11` 的縫隙剛好 400、`s13` 的塔槽軸心在 y=2050）— 看起來很隨意 — 都是為了讓測試的手算期望值成立，改了會讓多個測試失敗。
 - `SampleFilesTests` — 每個場景檔必須「零警告」— 新場景的 `floorZ` 要在 bounds 的 Z 區間內、形狀不可超出 bounds。
 - `DeterminismTests`、`RouteAndCheckTests`、`SeedAndAlternativesTests` 依檔名前綴排除 `s09`／`s15`、`s14` 改用 200 mm 格子 — 是為了控制測試時間 — 新增很重的場景時照同樣方式處理。

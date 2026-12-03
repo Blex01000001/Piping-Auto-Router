@@ -122,13 +122,15 @@ internal static class RouteTestKit
 
         // 放置偏好成本：nearStart = 權重 × 起點到元件的距離；nearEnd = 權重 × 元件到終點的距離（以格為單位四捨五入，與定點一致）
         long expectPlacement = 0;
-        foreach (var c in r.Components)
+        for (int k = 0; k < r.Components.Count; k++)
         {
-            if (!config.ComponentPreferences.TryGetValue(c.Type, out var pref)) continue;
+            var c = r.Components[k];
+            var (prefer, weight) = ExpectedPreference(line, k, config);
+            if (prefer == PlacementPreference.None) continue;
             double sAt = Enumerable.Range(0, c.SegmentIndex).Sum(i => poly[i].DistanceTo(poly[i + 1])) + c.DistanceFromStartMm;
             long stepsBefore = (long)Math.Round(sAt / grid.CellSize);
-            long steps = pref.Prefer == PlacementPreference.NearStart ? stepsBefore : cells.Count - 1 - stepsBefore;
-            expectPlacement += steps * (long)Math.Round(pref.WeightPerMm * grid.CellSize * CostUnits.Scale);
+            long steps = prefer == PlacementPreference.NearStart ? stepsBefore : cells.Count - 1 - stepsBefore;
+            expectPlacement += steps * (long)Math.Round(weight * grid.CellSize * CostUnits.Scale);
         }
         Assert.Equal(expectPlacement, r.Metrics.Cost.Placement);
 
@@ -284,9 +286,11 @@ internal static class RouteTestKit
         {
             long sum = 0;
             for (int i = 0; i < K; i++)
-                if (config.ComponentPreferences.TryGetValue(line.ComponentSequence[i], out var p)
-                    && (p.Prefer == PlacementPreference.NearStart ? i >= placed : i < placed))
-                    sum += (long)Math.Round(p.WeightPerMm * g.CellSize * CostUnits.Scale);
+            {
+                var (prefer, weight) = ExpectedPreference(line, i, config);
+                if (prefer != PlacementPreference.None && (prefer == PlacementPreference.NearStart ? i >= placed : i < placed))
+                    sum += (long)Math.Round(weight * g.CellSize * CostUnits.Scale);
+            }
             return sum;
         }
 
@@ -338,6 +342,20 @@ internal static class RouteTestKit
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// 第 i 個元件的放置偏好（照規格獨立寫，不呼叫 Engine 的 PlacementPreferences）：
+    /// 方向 = 場景逐項指定，否則佈線設定的類型預設；權重 = 類型設定的 weightPerMm，否則 weights.componentPlacementPerMm；沒有方向或 none 時不加成本。
+    /// </summary>
+    public static (PlacementPreference Prefer, double Weight) ExpectedPreference(LineRequest line, int i, RoutingConfig config)
+    {
+        string type = line.ComponentSequence[i];
+        bool hasType = config.ComponentPreferences.TryGetValue(type, out var byType);
+        PlacementPreference? fromScene = i < line.SequencePreferences.Count ? line.SequencePreferences[i] : null;
+        PlacementPreference prefer = fromScene ?? (hasType ? byType!.Prefer : PlacementPreference.None);
+        double weight = hasType ? byType!.WeightPerMm : config.Weights.ComponentPlacementPerMm;
+        return (prefer, prefer == PlacementPreference.None ? 0 : weight);
     }
 
     private static readonly Dictionary<string, RouteResult> Cache = new();

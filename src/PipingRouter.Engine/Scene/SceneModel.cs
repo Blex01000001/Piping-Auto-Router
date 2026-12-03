@@ -54,6 +54,12 @@ public sealed record LineRequest(
 {
     /// <summary>碰撞用膠囊半徑：外徑/2 + 保溫厚度。</summary>
     public double CollisionRadiusMm => OuterDiameterMm / 2 + InsulationThicknessMm;
+
+    /// <summary>
+    /// 序列逐項的放置偏好（場景 componentSequence 寫成 {"type", "prefer"} 物件時才有）；null 表示沿用佈線設定的類型預設。
+    /// 長度可以短於序列（缺的視為 null）。
+    /// </summary>
+    public IReadOnlyList<Routing.PlacementPreference?> SequencePreferences { get; init; } = Array.Empty<Routing.PlacementPreference?>();
 }
 
 /// <summary>人工給定的管線上的元件：位置以「第幾段、離該段起點多遠」表示。</summary>

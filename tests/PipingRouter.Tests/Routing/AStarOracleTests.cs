@@ -146,7 +146,9 @@ public class AStarOracleTests
             if (raw == null) { skipped++; continue; }
             // 流量計需要很長的直管，在 1.5 m 的場景裡很少放得下，所以少抽
             var seq = Enumerable.Range(0, rng.Next(1, 3)).Select(_ => pool[rng.Next(rng.Next(5) == 0 ? 4 : 3)]).ToArray();
-            var line = raw with { ComponentSequence = seq };
+            // 逐項放置偏好也隨機（沒指定／靠起點／靠終點／不偏好）
+            PlacementPreference?[] choices = { null, PlacementPreference.NearStart, PlacementPreference.NearEnd, PlacementPreference.None };
+            var line = raw with { ComponentSequence = seq, SequencePreferences = seq.Select(_ => choices[rng.Next(4)]).ToArray() };
             var scene2 = scene with { Lines = new[] { line } };
 
             var grid = GridFor(scene2, line, cfg, rules);

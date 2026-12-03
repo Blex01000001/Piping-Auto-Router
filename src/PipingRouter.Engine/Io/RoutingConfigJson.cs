@@ -34,7 +34,9 @@ public static class RoutingConfigJson
             if (w.Has("length") && !(len > 0)) w.Error("length", "OutOfRange", "length 權重必須 > 0（啟發函數以它為基準）");
             if (w.Has("bend") && bend < 0) w.Error("bend", "OutOfRange", "bend 權重必須 ≥ 0");
             if (zone < 0) w.Error("zonePenaltyPerCell", "OutOfRange", "zonePenaltyPerCell 必須 ≥ 0");
-            weights = new RoutingWeights(len, bend, zone);
+            double place = w.OptNum("componentPlacementPerMm", 0);
+            if (!(place >= 0) || place > 1e6) w.Error("componentPlacementPerMm", "OutOfRange", "componentPlacementPerMm 必須 ≥ 0 且 ≤ 1e6");
+            weights = new RoutingWeights(len, bend, zone) { ComponentPlacementPerMm = place };
         }
 
         var directions = DirectionSetKind.Axis6;
@@ -108,7 +110,8 @@ public static class RoutingConfigJson
             .Add("weights", new JObj()
                 .Add("length", c.Weights.Length)
                 .Add("bend", c.Weights.Bend)
-                .Add("zonePenaltyPerCell", c.Weights.ZonePenaltyPerCell))
+                .Add("zonePenaltyPerCell", c.Weights.ZonePenaltyPerCell)
+                .Add("componentPlacementPerMm", c.Weights.ComponentPlacementPerMm))
             .Add("directions", "axis6")
             .Add("search", new JObj()
                 .Add("maxExpandedNodes", c.Search.MaxExpandedNodes)

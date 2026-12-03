@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "name": "s17 元件序列：逆止閥 → 手閥 → 流量計 → 控制閥 → 手閥（假資料）",
+  "name": "s17 元件序列：逆止閥 → 手閥 → 流量計 → 控制閥 → 手閥（最後一個手閥逐項指定靠近終點）（假資料）",
   "isSynthetic": true,
   "units": "mm",
   "floorZ": 0,
@@ -23,7 +23,7 @@
         "position": [4750, 350, 1050],
         "direction": "-X"
       },
-      "componentSequence": ["checkValve", "handValve", "flowMeter", "controlValve", "handValve"]
+      "componentSequence": ["checkValve", "handValve", "flowMeter", "controlValve", { "type": "handValve", "prefer": "nearEnd" }]
     }
   ],
   "pipes": []

@@ -15,11 +15,13 @@ public static class ViewBuilder
 {
     /// <param name="lineResults">依場景 lines 對齊的佈線結果；失敗或沒有結果的為 null 或 NoPath。</param>
     /// <param name="markers">要在 3D 標示的規則檢查結果（通常是違規項目）。</param>
+    /// <param name="routing">佈線設定（用來顯示佈線結果元件的放置偏好與來源；null 時不顯示）。</param>
     public static ViewScene Build(
         SceneModel scene,
         RuleConfig? rules,
         IReadOnlyList<RouteResult?> lineResults,
-        IReadOnlyList<RuleCheckResult> markers)
+        IReadOnlyList<RuleCheckResult> markers,
+        RoutingConfig? routing = null)
     {
         var boxes = new List<ViewBox>();
         var cylinders = new List<ViewCylinder>();
@@ -76,8 +78,13 @@ public static class ViewBuilder
 
             // 佈線放置的元件：與人工管線的元件用同一套顯示（屬於這條佈線需求的群組）
             var routedPipe = new PipeDef(line.Id, null, line.OuterDiameterMm, line.InsulationThicknessMm, result.Polyline, result.Components);
-            foreach (var comp in result.Components)
-                AddComponent(routedPipe, comp, rules, lineGroups, components, boxes, cylinders);
+            for (int k = 0; k < result.Components.Count; k++)
+            {
+                string? prefInfo = routing != null && k < line.ComponentSequence.Count
+                    ? PreferenceText(PlacementPreferences.Resolve(line, k, routing))
+                    : null;
+                AddComponent(routedPipe, result.Components[k], rules, lineGroups, components, boxes, cylinders, prefInfo);
+            }
 
             // 折線端點就是吸附後的格子中心（約定：折線一律取格子中心）
             if (result.Snap is { } snap)
@@ -136,8 +143,17 @@ public static class ViewBuilder
     /// 元件位置 = 第 SegmentIndex 段起點沿線段方向 DistanceFromStartMm；索引不合法時略過（場景讀入時已驗證過，這裡只是防禦）。
     /// 手輪中心與淨空區一律經 HandwheelGeometry（與規則檢查器、佈線器同一份定義）。
     /// </summary>
+    private static string PreferenceText(ResolvedPreference p) => p.Prefer switch
+    {
+        PlacementPreference.NearStart => $"放置偏好：靠近起點（{SourceText(p.Source)}，{N(p.WeightPerMm)}／mm）",
+        PlacementPreference.NearEnd => $"放置偏好：靠近終點（{SourceText(p.Source)}，{N(p.WeightPerMm)}／mm）",
+        _ => "放置偏好：無",
+    };
+
+    private static string SourceText(string source) => source == "scene" ? "場景逐項指定" : "設定預設";
+
     private static void AddComponent(PipeDef pipe, PlacedComponent comp, RuleConfig? rules, string[] groups,
-        List<ViewComponent> components, List<ViewBox> boxes, List<ViewCylinder> cylinders)
+        List<ViewComponent> components, List<ViewBox> boxes, List<ViewCylinder> cylinders, string? extraInfo = null)
     {
         int s = comp.SegmentIndex;
         if (s < 0 || s + 1 >= pipe.Points.Count) return;
@@ -158,6 +174,7 @@ public static class ViewBuilder
             spec?.Size is { } sz ? $"尺寸 長 {N(sz.LengthMm)} × 寬 {N(sz.WidthMm)} × 高 {N(sz.HeightMm)} mm" : "型錄沒有尺寸（以 200 mm 方塊示意）",
         };
         if (spec == null) info.Add("規則設定的元件型錄沒有這個種類");
+        if (extraInfo != null) info.Add(extraInfo);
 
         double[]? wheel = null;
         bool horizontal = Math.Abs(axis.Z) < 1e-9;

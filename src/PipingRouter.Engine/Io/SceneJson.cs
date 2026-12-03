@@ -6,6 +6,20 @@ namespace PipingRouter.Engine.Io;
 /// <summary>場景 JSON 的讀寫。讀入時一次回報所有問題，不丟例外。</summary>
 public static class SceneJson
 {
+    private static readonly Dictionary<string, Routing.PlacementPreference> SequencePreferenceNames = new()
+    {
+        ["nearStart"] = Routing.PlacementPreference.NearStart,
+        ["nearEnd"] = Routing.PlacementPreference.NearEnd,
+        ["none"] = Routing.PlacementPreference.None,
+    };
+
+    private static string PreferenceName(Routing.PlacementPreference p) => p switch
+    {
+        Routing.PlacementPreference.NearStart => "nearStart",
+        Routing.PlacementPreference.NearEnd => "nearEnd",
+        _ => "none",
+    };
+
     private const double Eps = 1e-9;
 
     private static readonly Dictionary<string, ObstacleKind> ObstacleKinds = new()
@@ -182,14 +196,26 @@ public static class SceneJson
 
         var start = ReadPort(l, "start", bounds);
         var end = ReadPort(l, "end", bounds);
-        var seq = l.StrArray("componentSequence");
-        for (int i = 0; i < seq.Count; i++)
-            if (seq[i].Length == 0) l.Error($"componentSequence[{i}]", "InvalidValue", "元件類型不可為空字串");
+        // 每一項是元件類型字串，或 {"type": "...", "prefer": "nearStart" | "nearEnd" | "none"}（逐項放置偏好）
+        var seq = new List<string>();
+        var prefs = new List<Routing.PlacementPreference?>();
+        foreach (var (str, obj, i) in l.StrOrObjArray("componentSequence"))
+        {
+            string type = str ?? obj?.ReqStr("type") ?? "";
+            Routing.PlacementPreference? pref = null;
+            if (obj != null && obj.Has("prefer")) pref = obj.ReqEnum("prefer", SequencePreferenceNames);
+            if (type.Length == 0) l.Error($"componentSequence[{i}]", "InvalidValue", "元件類型不可為空字串");
+            seq.Add(type);
+            prefs.Add(pref);
+        }
 
         if (start != null && end != null && start.Position == end.Position)
             l.Error("end", "InvalidValue", "起點與終點位置相同");
         if (start == null || end == null) return null;
-        return new LineRequest(id, od, ins, start, end, seq);
+        return new LineRequest(id, od, ins, start, end, seq)
+        {
+            SequencePreferences = prefs.Any(p => p != null) ? prefs : Array.Empty<Routing.PlacementPreference?>(),
+        };
     }
 
     private static PortSpec? ReadPort(JsonObj parent, string name, Aabb? bounds)
@@ -291,7 +317,10 @@ public static class SceneJson
             .Add("insulationThicknessMm", l.InsulationThicknessMm)
             .Add("start", PortObj(l.Start))
             .Add("end", PortObj(l.End))
-            .Add("componentSequence", Arr(l.ComponentSequence.Select(s => (object?)s))))));
+            .Add("componentSequence", Arr(l.ComponentSequence.Select((s, i) =>
+                i < l.SequencePreferences.Count && l.SequencePreferences[i] is { } p
+                    ? (object?)new JObj().Add("type", s).Add("prefer", PreferenceName(p))
+                    : s))))));
 
         root.Add("pipes", Arr(scene.Pipes.Select(p =>
         {

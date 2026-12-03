@@ -62,8 +62,8 @@
       "length": 4500000,
       "bend": 0,
       "zone": 0,
-      "placement": 43000,
-      "total": 4543000
+      "placement": 9000,
+      "total": 4509000
     }
   },
   "gridSnap": {
@@ -97,7 +97,7 @@
       "type": "flowMeter",
       "alongPolyline": {
         "segmentIndex": 0,
-        "distanceFromStartMm": 1900
+        "distanceFromStartMm": 2600
       }
     },
     {
@@ -105,7 +105,7 @@
       "type": "controlValve",
       "alongPolyline": {
         "segmentIndex": 0,
-        "distanceFromStartMm": 2900
+        "distanceFromStartMm": 3600
       }
     },
     {
@@ -113,12 +113,12 @@
       "type": "handValve",
       "alongPolyline": {
         "segmentIndex": 0,
-        "distanceFromStartMm": 3600
+        "distanceFromStartMm": 4300
       }
     }
   ],
   "search": {
-    "expanded": 498,
+    "expanded": 495,
     "seed": 0,
     "voxelSizeMm": 100,
     "minStraightCells": 3
@@ -205,14 +205,14 @@
           "L-001-C3",
           "L-001-C2"
         ],
-        "location": [1425, 350, 1050],
-        "measured": 1050,
+        "location": [1775, 350, 1050],
+        "measured": 1750,
         "limit": {
           "min": 1000,
           "max": null
         },
         "unit": "mm",
-        "message": "元件 L-001-C3（flowMeter）上游直管段符合：1050 mm ≥ 1000 mm（10D）"
+        "message": "元件 L-001-C3（flowMeter）上游直管段符合：1750 mm ≥ 1000 mm（10D）"
       },
       {
         "ruleId": "FlowMeterStraightRun",
@@ -223,7 +223,7 @@
           "L-001-C3",
           "L-001-C4"
         ],
-        "location": [2625, 350, 1050],
+        "location": [3325, 350, 1050],
         "measured": 550,
         "limit": {
           "min": 500,
@@ -241,7 +241,7 @@
           "L-001-C4",
           "L-001-C3"
         ],
-        "location": [2625, 350, 1050],
+        "location": [3325, 350, 1050],
         "measured": 550,
         "limit": {
           "min": 200,
@@ -259,7 +259,7 @@
           "L-001-C4",
           "L-001-C5"
         ],
-        "location": [3550, 350, 1050],
+        "location": [4250, 350, 1050],
         "measured": 300,
         "limit": {
           "min": 300,
@@ -276,7 +276,7 @@
           "L-001",
           "L-001-C5"
         ],
-        "location": [3850, 350, 1300],
+        "location": [4550, 350, 1300],
         "measured": 1300,
         "limit": {
           "min": 900,
@@ -293,7 +293,7 @@
           "L-001",
           "L-001-C5"
         ],
-        "location": [3850, 350, 1300],
+        "location": [4550, 350, 1300],
         "measured": 0,
         "limit": {
           "min": null,

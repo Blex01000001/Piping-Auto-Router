@@ -95,7 +95,11 @@ public class ComponentRoutingTests
         // 偏好成本遠小於長度成本時，只在等長路徑中挑位置：有沒有偏好，長度與彎頭都相同
         var scene = LoadScene("s17_component_sequence");
         var with = LineRouter.Route(scene, scene.Lines[0], Example, Config);
-        var without = LineRouter.Route(scene, scene.Lines[0], Example, Config with { ComponentPreferences = new Dictionary<string, ComponentPreference>() });
+        var without = LineRouter.Route(scene, scene.Lines[0], Example, Config with
+        {
+            ComponentPreferences = new Dictionary<string, ComponentPreference>(),
+            Weights = Config.Weights with { ComponentPlacementPerMm = 0 },     // 場景逐項指定的偏好也沒有權重
+        });
         Assert.Equal(without.Metrics!.Cost.Length + without.Metrics.Cost.Bend, with.Metrics!.Cost.Length + with.Metrics.Cost.Bend);
         Assert.Equal(0, without.Metrics.Cost.Placement);
     }

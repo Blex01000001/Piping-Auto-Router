@@ -12,8 +12,7 @@
 4. 【先討論】規則檢查器加「同一條管線非相鄰線段」的干涉／淨距（目前 `RuleChecker.PipePairs` 只比不同管線，自交只靠 `RouteResult.Warnings` 的 SelfOverlap）：會讓既有測試裡刻意折返或階梯狀的人工管線（例如 `BendRuleTests.FoldBack180Degrees_CountsAsBend`、`Staircase_ReportsEachShortRun`）多出違規，也會改變 `s15` 的 golden；要先決定相鄰幾段以內不比、是否只報干涉不報淨距。
 5. 【先討論】45 度彎頭：`DirectionSet` 新增方向集合、`BendClass` 區分 45／90 度、`RoutingConfigJson` 目前把 `"axis6+diag45"` 回報為 `NotSupported`。注意保守式體素化的保證（「相鄰自由格中心連線一定通過精確檢查」）只對軸向一步成立，斜向一步的連線會經過其他格子，需要重新證明或另外檢查。
 6. 【先討論】Dashboard 的自動化測試：另開 `tests/PipingRouter.Dashboard.Tests`（bUnit 是新套件）測 `ViewBuilder`／`DashboardService`，或把 Playwright 截圖檢查寫成可重跑的腳本。
-7. 【先討論】逐項指定放置偏好：偏好目前以元件類型為鍵，序列裡同一種元件出現兩次（例如頭尾各一個手閥）只能同一個偏好；逐項指定要改場景的 `componentSequence` 格式。
-8. 【先討論】更多順序策略：遺傳演算法、MCTS，或「失敗的管線優先」之類的啟發式起點；可用 s18（與窮舉比）、s19（與退火比）評估。PlanJson 目前不記錄策略與評估次數，要記錄需改格式。
+7. 【先討論】更多順序策略：遺傳演算法、MCTS，或「失敗的管線優先」之類的啟發式起點；可用 s18（與窮舉比）、s19（與退火比）評估。PlanJson 目前不記錄策略與評估次數，要記錄需改格式。
 
 ## 已知問題／限制
 
@@ -48,6 +47,7 @@
 - 命令列工具：讀場景與設定、輸出 `samples/results` 格式的檔案（目前只能靠測試產生）；會新增專案，屬於【先討論】。
 - 偏好管架高度或區分垂直方向成本的權重（第一階段使用者決定垂直與水平同權）。
 - 多條管線同時搜尋（協同 A*），取代逐條蓋章。
+- 放置偏好只有「靠起點／靠終點」；之後可考慮「靠近某個位置（例如操作區、某台設備）」的偏好。
 - 退火的溫度自動校準（依起點附近鄰居的 Score 差決定 initialTemperature），免得場景尺度不同時要手調。
 - 平行評估多個佈線順序（每個執行緒一個 `RoutePlanner`）。
 - 規則報告依規則／嚴重度匯出 CSV，供設計審查清單使用。

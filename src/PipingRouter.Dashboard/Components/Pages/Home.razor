@@ -345,7 +345,7 @@
     private void Rebuild()
     {
         _view = _scene == null ? null
-            : ViewBuilder.Build(_scene, _rules, _lineResults, _report?.Violations.ToList() ?? new List<RuleCheckResult>());
+            : ViewBuilder.Build(_scene, _rules, _lineResults, _report?.Violations.ToList() ?? new List<RuleCheckResult>(), _routing);
     }
 
     private bool IsShown(string group) => !_hidden.Contains(group);

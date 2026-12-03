@@ -119,14 +119,19 @@ public sealed class AStarRouter : IRouter
 
         const int EvStart = 0, EvBend = 1, EvComp = 2;
 
-        // 放置偏好：已放 p 個元件時每走一步的成本（NearStart 的元件放下前、NearEnd 的元件放下後才算）
+        // 放置偏好（PlacementPreferences.Resolve：場景逐項指定優先，否則類型預設）：
+        // 已放 p 個元件時每走一步的成本（NearStart 的元件放下前、NearEnd 的元件放下後才算）
         var prefStep = new long[compCount + 1];
         if (plan != null)
-            for (int p = 0; p <= compCount; p++)
-                for (int i = 0; i < compCount; i++)
-                    if (config.ComponentPreferences.TryGetValue(plan.Types[i], out var pref)
-                        && (pref.Prefer == PlacementPreference.NearStart ? i >= p : i < p))
-                        prefStep[p] += Scaled(pref.WeightPerMm * grid.CellSize);
+            for (int i = 0; i < compCount; i++)
+            {
+                var pref = PlacementPreferences.Resolve(line, i, config);
+                if (pref.Prefer == PlacementPreference.None) continue;
+                long perStep = Scaled(pref.WeightPerMm * grid.CellSize);
+                for (int p = 0; p <= compCount; p++)
+                    if (pref.Prefer == PlacementPreference.NearStart ? i >= p : i < p)
+                        prefStep[p] += perStep;
+            }
         int Phase(int k, int ev) => plan == null ? 0 : k * 3 + ev;
         int startState = plan == null
             ? layout.Encode(grid.LinearIndex(startCell), startDir, minRun)

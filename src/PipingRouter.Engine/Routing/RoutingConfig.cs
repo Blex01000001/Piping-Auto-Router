@@ -7,7 +7,14 @@ public enum DirectionSetKind
 }
 
 /// <summary>成本權重。ZonePenaltyPerCell 只在區域策略為 Penalize 時使用。</summary>
-public sealed record RoutingWeights(double Length, double Bend, double ZonePenaltyPerCell);
+public sealed record RoutingWeights(double Length, double Bend, double ZonePenaltyPerCell)
+{
+    /// <summary>
+    /// 場景逐項指定放置偏好、但該元件類型在 componentPreferences 沒有權重時使用的權重（每 mm；範例值 0.01）。
+    /// 設定檔沒寫時為 0（逐項偏好沒有作用）。
+    /// </summary>
+    public double ComponentPlacementPerMm { get; init; }
+}
 
 public sealed record SearchSettings(long MaxExpandedNodes, long Seed);
 
@@ -32,11 +39,35 @@ public sealed record AnnealingSettings(long MaxEvaluations, double InitialTemper
     public static AnnealingSettings Default { get; } = new(300, 2000, 10, 0);
 }
 
-/// <summary>元件放置偏好的方向：靠近起點或靠近終點。</summary>
+/// <summary>元件放置偏好的方向：靠近起點、靠近終點，或不偏好（只用於場景逐項指定，蓋掉類型的預設）。</summary>
 public enum PlacementPreference
 {
     NearStart,
     NearEnd,
+    None,
+}
+
+/// <summary>某個元件實際採用的放置偏好與它的來源（scene＝場景逐項指定、config＝佈線設定的類型預設、none＝沒有）。</summary>
+public sealed record ResolvedPreference(PlacementPreference Prefer, double WeightPerMm, string Source);
+
+/// <summary>
+/// 決定序列中第 i 個元件的放置偏好（佈線器與 Dashboard 共用）：
+///  • 方向：場景逐項指定（LineRequest.SequencePreferences[i]）優先，否則用佈線設定 componentPreferences 的類型預設；
+///  • 權重：該類型在 componentPreferences 有設定就用它的 weightPerMm，否則用 weights.componentPlacementPerMm；
+///  • 方向為 None 或兩者都沒有時不加成本（Source = "none"）。
+/// </summary>
+public static class PlacementPreferences
+{
+    public static ResolvedPreference Resolve(Scene.LineRequest line, int index, RoutingConfig config)
+    {
+        string type = line.ComponentSequence[index];
+        config.ComponentPreferences.TryGetValue(type, out var byType);
+        var fromScene = index < line.SequencePreferences.Count ? line.SequencePreferences[index] : null;
+        var prefer = fromScene ?? byType?.Prefer;
+        if (prefer is null or PlacementPreference.None) return new ResolvedPreference(PlacementPreference.None, 0, "none");
+        double weight = byType?.WeightPerMm ?? config.Weights.ComponentPlacementPerMm;
+        return new ResolvedPreference(prefer.Value, weight, fromScene != null ? "scene" : "config");
+    }
 }
 
 /// <summary>
